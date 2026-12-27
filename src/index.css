@@ -21,7 +21,6 @@ body,
 body {
   margin: 0;
   min-width: 0;
-  background-color: #f3f4f6;
 }
 
 button,
@@ -50,9 +49,9 @@ body.app-agencia-ios textarea {
   touch-action: manipulation;
 }
 
+/* Cor de apoio das telas antigas que ainda a usam (conversas das contas só de comunicação e aviso de atualização). */
 :root {
-  /* Este é o verde padrão temporário. 
-     Depois, o React vai mudar esse valor sozinho dependendo da agência! */
-  --cor-agencia: #4CAF50; 
+  --cor-agencia: #0e0e10;
+  --cor-agencia-secundaria: #8c0bcd;
   --cor-fonte-cabecalho: #ffffff;
 }

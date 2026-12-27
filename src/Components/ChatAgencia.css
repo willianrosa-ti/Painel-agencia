@@ -22,3 +22,7 @@
 .chat-gravacao-ponto{width:10px;height:10px;border-radius:50%;background:#dc2626;animation:chat-gravacao-pulso 1s ease-in-out infinite}@keyframes chat-gravacao-pulso{50%{opacity:.25}}
 .chat-agencia-compose button.chat-descartar,.chat-agencia-compose button.chat-microfone{display:inline-flex;align-items:center;justify-content:center}.chat-agencia-compose button.chat-descartar{background:#fee2e2;color:#b91c1c}
 .chat-bubble--audio{min-width:240px}.chat-bubble--audio .audio-player{display:block;width:100%}
+
+/* Botões de rádio e de alerta da conversa (contas só de comunicação). */
+.radio-beep{border:1px solid #a7f3d0!important;border-radius:12px!important;background:#ecfdf5!important;color:#047857!important;padding:10px 14px!important;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;cursor:pointer}.radio-beep:disabled{opacity:.4;cursor:not-allowed}.radio-beep--icone{padding:10px 12px!important}
+.chat-alert-btn{border:1px solid #fca5a5!important;border-radius:12px!important;background:#fef2f2!important;color:#dc2626!important;padding:8px 10px!important;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.chat-alert-btn:disabled{opacity:.4;cursor:not-allowed}

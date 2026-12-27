@@ -1,337 +1,168 @@
-import { useEffect, useState } from 'react';
-import { useAgenciaComunicacao } from '../../Services/tipoAgencia';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Navbar from '../../Components/Navbar';
 import { useFeedback } from '../../Components/Feedback/useFeedback';
-import './Motoristas.css';
+import { useAgenciaComunicacao } from '../../Services/tipoAgencia';
+import { useRadio } from '../../Services/radioContext';
+import { apiFetch, mensagemDeErro, tokenAgencia } from '../../Services/api';
+import { BotaoIcone, Campo, Dialogo, Disponibilidade, Icone, Item, Segmentos } from '../../wr/ui';
+import { moeda } from '../../wr/formatos';
 
-const API_BASE = 'https://motoapp-bwadauh0dbcqbubb.centralus-01.azurewebsites.net';
+const FILTROS = ['Todos', 'Livres', 'Em corrida', 'Sem sinal'];
+const VAZIO = { nome: '', telefone: '', placa: '', diaria: '20,00', senha: '', inicio: '', fim: '' };
+const paraNumero = (texto) => { const t = String(texto).trim(); return t ? Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) : NaN; };
 
-function aplicarTemaAgencia() {
-  const corPrimaria = localStorage.getItem('corAgenciaPrimaria') || '#111827';
-  const corSecundaria = localStorage.getItem('corAgenciaSecundaria') || '#38bdf8';
-  const corFonteCabecalho = localStorage.getItem('corFonteCabecalhoAgencia') || '#ffffff';
-
-  document.documentElement.style.setProperty('--cor-agencia', corPrimaria);
-  document.documentElement.style.setProperty('--cor-agencia-secundaria', corSecundaria);
-  document.documentElement.style.setProperty('--cor-fonte-cabecalho', corFonteCabecalho);
-}
-
-function formatarMoeda(valor) {
-  const numero = Number(valor ?? 0);
-  return Number.isFinite(numero) ? numero.toFixed(2).replace('.', ',') : '0,00';
-}
-
-function sanitizarValorDiaria(valor) {
-  return valor.replace(/[^\d,.]/g, '');
-}
-
-function converterValorDiaria(valor) {
-  const texto = String(valor).trim();
-  if (!texto) return NaN;
-
-  const normalizado = texto.includes(',')
-    ? texto.replace(/\./g, '').replace(',', '.')
-    : texto;
-
-  return Number(normalizado);
-}
-
+// Frota completa nos três planos: busca, filtros de disponibilidade, cadastro, edição, rádio individual, suspensão e exclusão.
 export default function Motoristas() {
   const { sucesso, erro: mostrarErro, aviso, confirmar } = useFeedback();
-  const [frota, setFrota] = useState([]);
   // Conta só de comunicação: os "motoristas" são membros (sem diária nem horário de corridas).
   const comunicacao = useAgenciaComunicacao();
-  const [nome, setNome] = useState('');
-  const [telefone, setTelefone] = useState('');
-  const [placa, setPlaca] = useState('');
-  const [valorDiaria, setValorDiaria] = useState('20,00');
-  const [senha, setSenha] = useState('');
-  const [horarioInicio, setHorarioInicio] = useState('');
-  const [horarioFim, setHorarioFim] = useState('');
-  const [motoristaEditando, setMotoristaEditando] = useState(null);
+  const { chamar } = useRadio();
+  const navegar = useNavigate();
+  const [frota, setFrota] = useState([]);
+  const [situacao, setSituacao] = useState(new Map());
+  const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState('Todos');
+  const [editando, setEditando] = useState(null); // null | { id?, ...campos }
+  const [gerenciando, setGerenciando] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
-  const nomeAgencia = localStorage.getItem('nomeAgencia');
-
-  const buscarFrota = async () => {
-    const token = localStorage.getItem('tokenAgencia');
+  const buscarFrota = useCallback(async () => {
+    if (!tokenAgencia()) { navegar('/login'); return; }
     try {
-      const res = await fetch(`${API_BASE}/api/Motorista/listar`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) setFrota(await res.json());
-    } catch (erro) {
-      console.error('Erro ao buscar frota:', erro);
-    }
-  };
-
+      const [rFrota, rMapa] = await Promise.all([apiFetch('/api/Motorista/listar'), comunicacao ? null : apiFetch('/api/Monitoramento/motoristas')]);
+      if (rFrota.ok) setFrota(await rFrota.json());
+      if (rMapa?.ok) { const dados = await rMapa.json(); setSituacao(new Map((dados.motoristas || []).map((m) => [String(m.id ?? m.motoristaId), m]))); }
+    } catch { /* sem conexão: a próxima consulta atualiza */ }
+  }, [comunicacao, navegar]);
   useEffect(() => {
-    aplicarTemaAgencia();
     buscarFrota();
-  }, []);
+    const intervalo = setInterval(() => { if (document.visibilityState === 'visible') buscarFrota(); }, 15000);
+    return () => clearInterval(intervalo);
+  }, [buscarFrota]);
 
-  const limparFormulario = () => {
-    setNome('');
-    setTelefone('');
-    setPlaca('');
-    setValorDiaria('20,00');
-    setSenha('');
-    setMotoristaEditando(null);
-    setHorarioInicio(''); setHorarioFim('');
-  };
+  const linhas = useMemo(() => frota.map((m) => {
+    const vivo = situacao.get(String(m.id));
+    const online = vivo ? vivo.statusMapa !== 'offline' : Boolean(m.online);
+    return { ...m, online: online && !m.suspenso, emCorrida: Boolean(vivo?.emCorrida) };
+  }), [frota, situacao]);
+  const termo = busca.trim().toLowerCase();
+  const visiveis = linhas.filter((m) => `${m.nome} ${m.placaMoto || ''}`.toLowerCase().includes(termo)
+    && (filtro === 'Todos' || (filtro === 'Sem sinal' ? !m.online : m.online && (filtro === 'Livres' ? !m.emCorrida : m.emCorrida))));
 
-  const lerMensagemErro = async (res) => {
-    const texto = await res.text();
-    try {
-      const json = JSON.parse(texto);
-      return json.mensagem || texto;
-    } catch {
-      return texto || 'Erro inesperado.';
-    }
-  };
+  const abrirEdicao = (m) => setEditando(m ? { id: m.id, nome: m.nome || '', telefone: m.telefone || '', placa: m.placaMoto || '',
+    diaria: Number(m.valorDiaria ?? 20).toFixed(2).replace('.', ','), senha: '', inicio: m.horarioInicio || '', fim: m.horarioFim || '' } : { ...VAZIO });
+  const campo = (nome) => (e) => setEditando((atual) => ({ ...atual, [nome]: e.target.value }));
 
-  const handleCadastrarOuEditar = async (e) => {
-    e.preventDefault();
-
-    if (!motoristaEditando && !senha.trim()) {
-      aviso('Informe uma senha para o novo motorista.', 'Campo obrigatório');
-      return;
-    }
-
-    const valorDiariaNumerico = converterValorDiaria(valorDiaria);
-
-    if (!Number.isFinite(valorDiariaNumerico) || valorDiariaNumerico <= 0) {
-      aviso('Informe uma diária válida para o motorista.', 'Valor inválido');
-      return;
-    }
-
-    if (Boolean(horarioInicio) !== Boolean(horarioFim) || (horarioInicio && horarioInicio === horarioFim)) {
-      aviso('Informe início e fim diferentes, ou deixe ambos vazios para horário livre.'); return;
-    }
-    const token = localStorage.getItem('tokenAgencia');
-    const editando = Boolean(motoristaEditando);
-    const url = editando
-      ? `${API_BASE}/api/Motorista/editar/${motoristaEditando.id}`
-      : `${API_BASE}/api/Motorista/cadastrar`;
-
+  const salvar = async (evento) => {
+    evento.preventDefault();
+    const f = editando, novo = !f.id;
+    if (novo && !f.senha.trim()) { aviso('Informe uma senha para o app do motorista.'); return; }
+    const diaria = comunicacao ? 0 : paraNumero(f.diaria);
+    if (!comunicacao && (!Number.isFinite(diaria) || diaria < 0)) { aviso('Informe uma diária válida.'); return; }
+    if (Boolean(f.inicio) !== Boolean(f.fim) || (f.inicio && f.inicio === f.fim)) { aviso('Informe início e fim diferentes, ou deixe os dois em branco para horário livre.'); return; }
     setSalvando(true);
-
     try {
-      const res = await fetch(url, {
-        method: editando ? 'PUT' : 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          nome,
-          telefone,
-          placaMoto: placa,
-          valorDiaria: valorDiariaNumerico,
-          senha: senha.trim() || null,
-          horarioInicio: horarioInicio || null, horarioFim: horarioFim || null
-        })
-      });
-
-      if (!res.ok) {
-        mostrarErro(await lerMensagemErro(res));
-        return;
-      }
-
-      sucesso(editando ? 'Motorista atualizado com sucesso.' : 'Motorista adicionado com sucesso.');
-      limparFormulario();
-      buscarFrota();
-    } catch (erro) {
-      console.error('Erro ao salvar motorista:', erro);
-      mostrarErro('Erro de conexão ao salvar motorista.');
-    } finally {
-      setSalvando(false);
-    }
+      const resposta = await apiFetch(novo ? '/api/Motorista/cadastrar' : `/api/Motorista/editar/${f.id}`, { method: novo ? 'POST' : 'PUT',
+        body: JSON.stringify({ nome: f.nome.trim(), telefone: f.telefone.trim(), placaMoto: f.placa.trim().toUpperCase(), valorDiaria: diaria, senha: f.senha.trim() || null, horarioInicio: f.inicio || null, horarioFim: f.fim || null }) });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta)); return; }
+      sucesso(novo ? 'Motorista cadastrado.' : 'Cadastro atualizado.');
+      setEditando(null); setFiltro('Todos'); buscarFrota();
+    } catch { mostrarErro('Erro de conexão ao salvar o motorista.'); }
+    finally { setSalvando(false); }
   };
 
-  const iniciarEdicao = (motorista) => {
-    setMotoristaEditando(motorista);
-    setNome(motorista.nome || '');
-    setHorarioInicio(motorista.horarioInicio || ''); setHorarioFim(motorista.horarioFim || '');
-    setTelefone(motorista.telefone || '');
-    setPlaca(motorista.placaMoto || '');
-    setValorDiaria(formatarMoeda(motorista.valorDiaria ?? 20));
-    setSenha('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const alterarSuspensao = async (motorista) => {
-    const novoStatusSuspenso = !motorista.suspenso;
-    const confirmou = await confirmar({
-      titulo: novoStatusSuspenso ? 'Suspender motorista' : 'Reativar motorista',
-      mensagem: novoStatusSuspenso
-        ? `Suspender ${motorista.nome}? Ele não conseguirá entrar no app nem receber corridas.`
-        : `Reativar ${motorista.nome}? Ele voltará a poder usar o app.`,
-      textoConfirmar: novoStatusSuspenso ? 'Suspender' : 'Reativar',
-      tipo: novoStatusSuspenso ? 'perigo' : 'padrao'
-    });
-
-    if (!confirmou) return;
-
-    const token = localStorage.getItem('tokenAgencia');
-
+  const suspender = async (m) => {
+    setGerenciando(null);
+    if (m.emCorrida) { aviso('O motorista está em corrida.'); return; }
+    const suspendendo = !m.suspenso;
+    if (!await confirmar({ titulo: suspendendo ? 'Suspender motorista?' : 'Reativar motorista?', mensagem: suspendendo ? `${m.nome} não entra no app nem recebe chamadas enquanto estiver suspenso.` : `${m.nome} volta a usar o app.`,
+      textoConfirmar: 'Confirmar', textoCancelar: 'Voltar', tipo: suspendendo ? 'perigo' : 'padrao' })) return;
     try {
-      const res = await fetch(`${API_BASE}/api/Motorista/suspender/${motorista.id}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(novoStatusSuspenso)
-      });
-
-      if (!res.ok) {
-        mostrarErro(await lerMensagemErro(res));
-        return;
-      }
-
-      sucesso(
-        novoStatusSuspenso
-          ? 'Motorista suspenso com sucesso.'
-          : 'Motorista reativado com sucesso.'
-      );
-      buscarFrota();
-    } catch (erro) {
-      console.error('Erro ao alterar suspensão:', erro);
-      mostrarErro('Erro de conexão ao alterar status do motorista.');
-    }
+      const resposta = await apiFetch(`/api/Motorista/suspender/${m.id}`, { method: 'POST', body: JSON.stringify(suspendendo) });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta)); return; }
+      sucesso(suspendendo ? 'Motorista suspenso.' : 'Motorista reativado.'); buscarFrota();
+    } catch { mostrarErro('Erro de conexão ao alterar o motorista.'); }
   };
-
-  const excluirMotorista = async (motorista) => {
-    const confirmou = await confirmar({
-      titulo: 'Excluir motorista',
-      mensagem: `Excluir ${motorista.nome} da frota? O histórico financeiro e de corridas será preservado, mas ele não aparecerá mais no painel nem conseguirá acessar o app.`,
-      textoConfirmar: 'Excluir',
-      tipo: 'perigo'
-    });
-
-    if (!confirmou) return;
-
-    const token = localStorage.getItem('tokenAgencia');
-
+  const excluir = async (m) => {
+    setGerenciando(null);
+    if (m.emCorrida) { aviso('O motorista está em corrida.'); return; }
+    if (!await confirmar({ titulo: 'Excluir cadastro?', mensagem: `${m.nome} sai da frota e perde o acesso ao app. O histórico de corridas e o financeiro são preservados.`,
+      textoConfirmar: 'Excluir', textoCancelar: 'Voltar', tipo: 'perigo' })) return;
     try {
-      const res = await fetch(`${API_BASE}/api/Motorista/excluir/${motorista.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
-      if (!res.ok) {
-        mostrarErro(await lerMensagemErro(res));
-        return;
-      }
-
-      if (motoristaEditando?.id === motorista.id) limparFormulario();
-      sucesso('Motorista excluído com sucesso.');
-      buscarFrota();
-    } catch (erro) {
-      console.error('Erro ao excluir motorista:', erro);
-      mostrarErro('Erro de conexão ao excluir motorista.');
-    }
+      const resposta = await apiFetch(`/api/Motorista/excluir/${m.id}`, { method: 'DELETE' });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta)); return; }
+      sucesso('Cadastro excluído.'); buscarFrota();
+    } catch { mostrarErro('Erro de conexão ao excluir o motorista.'); }
   };
 
+  const colunas = comunicacao ? ['Membro', 'Apelido ou placa', 'Telefone', 'Situação', 'Ações'] : ['Motorista', 'Placa', 'Telefone', 'Diária', 'Horário', 'Disponibilidade', 'Ações'];
   return (
-    <div>
-      <Navbar nomeAgencia={nomeAgencia} />
-      <div className="motoristas-container">
-        <h2 className="motoristas-titulo">{comunicacao ? `📋 Membros (${frota.length})` : `📋 Gestão da Frota (${frota.length} motoristas)`}</h2>
-
-        <div className="cartao-adicionar-motorista">
-          <div className="cabecalho-form-motorista">
-            <h3>{motoristaEditando ? `✏️ Editando: ${motoristaEditando.nome}` : comunicacao ? '➕ Adicionar membro' : '➕ Adicionar Novo Motorista'}</h3>
-            {motoristaEditando && (
-              <button type="button" className="botao-cancelar-edicao" onClick={limparFormulario}>Cancelar edição</button>
-            )}
-          </div>
-
-          <form onSubmit={handleCadastrarOuEditar} className="formulario-motorista">
-            <input type="text" placeholder="Nome" value={nome} onChange={(e) => setNome(e.target.value)} required className="input-motorista" />
-            <input type="tel" inputMode="numeric" autoComplete="tel" placeholder="Telefone" value={telefone} onChange={(e) => setTelefone(e.target.value)} required className="input-motorista" />
-            <input type="text" placeholder={comunicacao ? 'Apelido ou placa (usado no login do app)' : 'Placa da Moto'} value={placa} onChange={(e) => setPlaca(e.target.value.toUpperCase())} required className="input-motorista" />
-            {!comunicacao && <input type="text" inputMode="decimal" placeholder="Diária (R$)" value={valorDiaria} onChange={(e) => setValorDiaria(sanitizarValorDiaria(e.target.value))} required className="input-motorista input-motorista-valor" />}
-            <input
-              type="password"
-              placeholder={motoristaEditando ? 'Nova senha (opcional)' : 'Senha para o App'}
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              required={!motoristaEditando}
-              className="input-motorista"
-            />
-
-            {!comunicacao && <fieldset className="horario-motorista"><legend>Horário de atuação · Brasília</legend>
-              <label>Das<input type="time" value={horarioInicio} onChange={e => setHorarioInicio(e.target.value)} aria-label="Início do horário" /></label>
-              <label>Às<input type="time" value={horarioFim} onChange={e => setHorarioFim(e.target.value)} aria-label="Fim do horário" /></label>
-              <button type="button" onClick={() => { setHorarioInicio(''); setHorarioFim(''); }}>Horário livre</button>
-              <small>Fora do horário, conclui a corrida atual e não recebe novas. Aceita turnos que passam da meia-noite.</small>
-            </fieldset>}
-            <button type="submit" className="botao-cadastrar-motorista" disabled={salvando}>
-              {salvando ? 'Salvando...' : motoristaEditando ? 'Salvar alterações' : 'Cadastrar'}
-            </button>
-          </form>
+    <>
+      <Navbar />
+      <main className="wide general">
+        <div className="between title">
+          <h1>{comunicacao ? 'Membros' : 'Frota'}</h1>
+          <button type="button" className="wrbtn black cursor-interaction" onClick={() => abrirEdicao(null)}><Icone nome="plus" tam={18} />{comunicacao ? 'Novo membro' : 'Novo motorista'}</button>
         </div>
-
-        <table className="tabela-motoristas">
-          <thead className="cabecalho-tabela">
-            <tr>
-              <th>ID</th>
-              <th>Nome</th>
-              <th>Telefone</th>
-              <th>Placa</th>
-              <th>Diária</th>
-              <th>Horário</th>
-              <th>Status</th>
-              <th>Online</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
+        <div className="between sub">
+          <label className="searcher"><Icone nome="search" /><input name="findName" type="search" placeholder="Nome ou placa" aria-label="Buscar por nome ou placa" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
+          {!comunicacao && <Segmentos rotulo="Disponibilidade" valor={filtro} onChange={setFiltro} opcoes={FILTROS.map((f) => [f, f])} />}
+        </div>
+        <table className="drivers">
+          <thead><tr>{colunas.map((c) => <th key={c}>{c}</th>)}</tr></thead>
           <tbody>
-            {frota.length === 0 ? (
-              <tr>
-                <td colSpan="9" className="celula-vazia">Nenhum motorista cadastrado.</td>
+            {visiveis.map((m) => (
+              <tr key={m.id} className={m.suspenso ? 'suspenso' : ''}>
+                <td><b>{m.nome}</b></td>
+                <td>{m.placaMoto}</td>
+                <td>{m.telefone}</td>
+                {!comunicacao && <td>{moeda(m.valorDiaria ?? 0)}</td>}
+                {!comunicacao && <td>{m.horarioInicio ? `${m.horarioInicio} – ${m.horarioFim}` : 'Livre'}</td>}
+                <td><Disponibilidade online={m.online} emCorrida={m.emCorrida} suspenso={m.suspenso} /></td>
+                <td>
+                  {comunicacao
+                    ? <button type="button" className="link cursor-interaction" onClick={() => window.dispatchEvent(new CustomEvent('abrir-chat-motorista', { detail: { motoristaId: m.id } }))}>Mensagem</button>
+                    : <BotaoIcone icone="radio" rotulo={`Rádio com ${m.nome}`} disabled={!m.online} onClick={() => chamar('Motorista', m.id)} />}
+                  <BotaoIcone icone="edit" rotulo={`Editar ${m.nome}`} onClick={() => abrirEdicao(m)} />
+                  <BotaoIcone icone="tune" rotulo={`Gerenciar ${m.nome}`} onClick={() => setGerenciando(m)} />
+                </td>
               </tr>
-            ) : (
-              frota.map((m) => (
-                <tr key={m.id} className="linha-tabela-motorista">
-                  <td data-label="ID" className="celula-id">#{m.id}</td>
-                  <td data-label="Nome">{m.nome}</td>
-                  <td data-label="Telefone">{m.telefone}</td>
-                  <td data-label="Placa">{m.placaMoto}</td>
-                  <td data-label="Diária">R$ {formatarMoeda(m.valorDiaria ?? 20)}</td>
-                  <td data-label="Horário">{m.horarioInicio ? `${m.horarioInicio} às ${m.horarioFim}` : 'Livre'}</td>
-                  <td data-label="Status">
-                    {m.suspenso ? (
-                      <span className="status-motorista-suspenso">● Suspenso</span>
-                    ) : (
-                      <span className="status-motorista-ativo">● Ativo</span>
-                    )}
-                  </td>
-                  <td data-label="Online">
-                    {m.online ? (
-                      <span className="status-motorista-online">● Online</span>
-                    ) : (
-                      <span className="status-motorista-offline">● Offline</span>
-                    )}
-                  </td>
-                  <td data-label="Ações">
-                    <div className="acoes-motorista">
-                      <button type="button" className="botao-acao" onClick={() => window.dispatchEvent(new CustomEvent('abrir-chat-motorista', { detail: { motoristaId: m.id } }))}>Mensagem</button>
-                      <button type="button" className="botao-acao editar" onClick={() => iniciarEdicao(m)}>Editar</button>
-                      <button type="button" className={m.suspenso ? 'botao-acao reativar' : 'botao-acao suspender'} onClick={() => alterarSuspensao(m)}>
-                        {m.suspenso ? 'Reativar' : 'Suspender'}
-                      </button>
-                      <button type="button" className="botao-acao excluir" onClick={() => excluirMotorista(m)}>Excluir</button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
+            ))}
           </tbody>
         </table>
-      </div>
-    </div>
+        <p className="empty" id="nothing" hidden={visiveis.length > 0}>{frota.length ? 'Nenhum motorista encontrado.' : 'Cadastre o primeiro motorista.'}</p>
+      </main>
+
+      {editando && (
+        <Dialogo titulo={editando.id ? 'Editar motorista' : comunicacao ? 'Novo membro' : 'Novo motorista'} onFechar={() => setEditando(null)}>
+          <form id="edit" onSubmit={salvar}>
+            <Campo rotulo="Nome" name="name" required maxLength={45} value={editando.nome} onChange={campo('nome')} />
+            <Campo rotulo="Telefone" name="phone" type="tel" inputMode="tel" required maxLength={17} value={editando.telefone} onChange={campo('telefone')} />
+            <div className="two">
+              <Campo rotulo={comunicacao ? 'Apelido ou placa' : 'Placa da moto'} name="plate" required maxLength={8} value={editando.placa} onChange={(e) => setEditando((a) => ({ ...a, placa: e.target.value.toUpperCase() }))} />
+              {!comunicacao && <Campo rotulo="Diária (R$)" name="daily" inputMode="decimal" required value={editando.diaria} onChange={(e) => setEditando((a) => ({ ...a, diaria: e.target.value.replace(/[^\d,.]/g, '') }))} />}
+            </div>
+            <Campo rotulo={editando.id ? 'Nova senha do app (opcional)' : 'Senha do app'} name="password" type="password" autoComplete="new-password" required={!editando.id} value={editando.senha} onChange={campo('senha')} />
+            {!comunicacao && (
+              <>
+                <div className="two">
+                  <Campo rotulo="Início" name="start" type="time" value={editando.inicio} onChange={campo('inicio')} />
+                  <Campo rotulo="Fim" name="end" type="time" value={editando.fim} onChange={campo('fim')} />
+                </div>
+                <small>Deixe os horários em branco para indicar horário livre. O turno pode passar da meia-noite.</small>
+              </>
+            )}
+            <button className="wrbtn black cursor-interaction" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar motorista'}</button>
+          </form>
+        </Dialogo>
+      )}
+      {gerenciando && (
+        <Dialogo titulo={gerenciando.nome} onFechar={() => setGerenciando(null)}>
+          <Item icone="lock" onClick={() => suspender(gerenciando)}>{gerenciando.suspenso ? 'Reativar' : 'Suspender'}</Item>
+          <Item icone="close" onClick={() => excluir(gerenciando)}>Excluir cadastro</Item>
+        </Dialogo>
+      )}
+    </>
   );
 }

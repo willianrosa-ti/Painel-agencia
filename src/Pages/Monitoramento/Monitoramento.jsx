@@ -1,97 +1,37 @@
-import { COR_CAPACETE, distribuirMarcadores, svgMoto } from './mapaMotoristas';
+import { distribuirMarcadores, htmlMarcador } from './mapaMotoristas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as signalR from '@microsoft/signalr';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Navbar from '../../Components/Navbar';
+import AudioCorrida from '../../Components/AudioCorrida';
 import { useFeedback } from '../../Components/Feedback/useFeedback';
-import AudioPlayer from '../../Components/AudioPlayer';
-import GravadorAudio from '../../Components/GravadorAudio';
-import { IconeMicrofone } from '../../Components/Icones';
-import { enviarAudio } from '../../Services/audio';
-import './Monitoramento.css';
+import { DURACAO_MAXIMA_MS, enviarAudio, formatarDuracao } from '../../Services/audio';
+import { useGravacao } from '../../Services/useGravacao';
 import { useRadio } from '../../Services/radioContext';
-import { RadioIcon } from '../../Components/RadioProvider';
+import { usePlano } from '../../Services/plano';
+import { API_BASE, apiFetch, mensagemDeErro, tokenAgencia } from '../../Services/api';
+import { BotaoIcone, Campo, Dialogo, Disponibilidade, Icone, Item, Segmentos, Vazio } from '../../wr/ui';
+import { dataApi, moeda } from '../../wr/formatos';
 
-const API_BASE = 'https://motoapp-bwadauh0dbcqbubb.centralus-01.azurewebsites.net';
 const CENTRO_PADRAO = [-22.9782, -49.8718];
 const OSRM_ROUTE_URL = 'https://router.project-osrm.org/route/v1/driving';
-
-const STATUS_LABEL = {
-  livre: 'Livre',
-  em_corrida: 'Em corrida',
-  offline: 'Sem sinal'
-};
-
-function corValida(valor, corPadrao) {
-  if (typeof valor !== 'string') return corPadrao;
-
-  const cor = valor.trim();
-
-  if (!cor || cor.toLowerCase() === 'null' || cor.toLowerCase() === 'undefined') {
-    return corPadrao;
-  }
-
-  return /^#([0-9A-F]{3}|[0-9A-F]{6})$/i.test(cor) ? cor : corPadrao;
-}
-
-function aplicarTemaAgencia() {
-  document.documentElement.style.setProperty(
-    '--cor-agencia',
-    corValida(localStorage.getItem('corAgenciaPrimaria'), '#111827')
-  );
-
-  document.documentElement.style.setProperty(
-    '--cor-agencia-secundaria',
-    corValida(localStorage.getItem('corAgenciaSecundaria'), '#38bdf8')
-  );
-
-  document.documentElement.style.setProperty(
-    '--cor-fonte-cabecalho',
-    corValida(localStorage.getItem('corFonteCabecalhoAgencia'), '#ffffff')
-  );
-}
-
-function obterNumeroCoordenada(valor) {
-  if (valor === null || valor === undefined || valor === '') return null;
-  const numero = Number(valor);
-  return Number.isFinite(numero) ? numero : null;
-}
+const LIMITE_ALERTA = 300;
+const ALERTA_PADRAO = 'Solicite o retorno da agência pelo rádio.';
 
 function obterPontoCoordenada(latitudeValor, longitudeValor) {
-  const latitude = obterNumeroCoordenada(latitudeValor);
-  const longitude = obterNumeroCoordenada(longitudeValor);
-
-  if (
-    latitude === null ||
-    longitude === null ||
-    latitude < -90 ||
-    latitude > 90 ||
-    longitude < -180 ||
-    longitude > 180
-  ) {
-    return null;
-  }
-
+  const numero = (v) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+  const latitude = numero(latitudeValor), longitude = numero(longitudeValor);
+  if (latitude === null || longitude === null || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
   return [latitude, longitude];
 }
-
-function temCoordenadaValida(motorista) {
-  return Boolean(obterPontoCoordenada(motorista?.latitude, motorista?.longitude));
-}
-
 // No mapa ficam só as motos online (livres e em corrida); quem está sem sinal ou desligou o app sai do mapa.
-function apareceNoMapa(motorista) {
-  return motorista?.statusMapa !== 'offline' && temCoordenadaValida(motorista);
-}
+const apareceNoMapa = (m) => m?.statusMapa !== 'offline' && Boolean(obterPontoCoordenada(m?.latitude, m?.longitude));
 
 function normalizarMotorista(dados) {
-  if (!dados) return null;
-
-  const id = dados.id ?? dados.motoristaId;
+  const id = dados?.id ?? dados?.motoristaId;
   if (!id) return null;
-
   return {
     id,
     nome: dados.nome || 'Motorista',
@@ -101,10 +41,8 @@ function normalizarMotorista(dados) {
     longitude: dados.longitude,
     online: Boolean(dados.online),
     suspenso: Boolean(dados.suspenso),
-    temLocalizacao: Boolean(dados.temLocalizacao),
     ultimaAtividade: dados.ultimaAtividade,
     emCorrida: Boolean(dados.emCorrida),
-    corridaAtivaId: dados.corridaAtivaId ?? null,
     etapaCorrida: dados.etapaCorrida || 'Busca',
     corridaAtivaBusca: dados.corridaAtivaBusca || '',
     corridaAtivaDestino: dados.corridaAtivaDestino || '',
@@ -113,804 +51,407 @@ function normalizarMotorista(dados) {
     corridaAtivaLatitudeDestino: dados.corridaAtivaLatitudeDestino ?? null,
     corridaAtivaLongitudeDestino: dados.corridaAtivaLongitudeDestino ?? null,
     corridaAtivaAudioId: dados.corridaAtivaAudioId ?? null,
-    statusMapa: dados.statusMapa || (dados.emCorrida ? 'em_corrida' : dados.online ? 'livre' : 'offline')
+    statusMapa: dados.statusMapa || (dados.emCorrida ? 'em_corrida' : dados.online ? 'livre' : 'offline'),
   };
+}
+
+function atualizarMotoristaNaLista(lista, dados) {
+  const novo = normalizarMotorista(dados);
+  if (!novo) return lista;
+  const indice = lista.findIndex((m) => String(m.id) === String(novo.id));
+  if (indice === -1) return [...lista, novo].sort((a, b) => a.nome.localeCompare(b.nome));
+  const copia = [...lista];
+  copia[indice] = { ...copia[indice], ...novo };
+  return copia;
 }
 
 async function buscarLinhaRota(origem, destino, signal) {
-  const origemUrl = `${origem[1]},${origem[0]}`;
-  const destinoUrl = `${destino[1]},${destino[0]}`;
-  const resposta = await fetch(
-    `${OSRM_ROUTE_URL}/${origemUrl};${destinoUrl}?overview=full&geometries=geojson`,
-    { signal }
-  );
-
-  if (!resposta.ok) {
-    throw new Error('Falha ao buscar rota.');
-  }
-
-  const dados = await resposta.json();
-  const coordenadas = dados?.routes?.[0]?.geometry?.coordinates;
-
-  if (!Array.isArray(coordenadas) || coordenadas.length < 2) {
-    throw new Error('Rota sem coordenadas.');
-  }
-
-  return coordenadas
-    .map(([longitude, latitude]) => obterPontoCoordenada(latitude, longitude))
-    .filter(Boolean);
+  const resposta = await fetch(`${OSRM_ROUTE_URL}/${origem[1]},${origem[0]};${destino[1]},${destino[0]}?overview=full&geometries=geojson`, { signal });
+  if (!resposta.ok) throw new Error('Falha ao buscar rota.');
+  const coordenadas = (await resposta.json())?.routes?.[0]?.geometry?.coordinates;
+  if (!Array.isArray(coordenadas) || coordenadas.length < 2) throw new Error('Rota sem coordenadas.');
+  return coordenadas.map(([longitude, latitude]) => obterPontoCoordenada(latitude, longitude)).filter(Boolean);
 }
 
-function atualizarMotoristaNaLista(listaAtual, dados) {
-  const motoristaAtualizado = normalizarMotorista(dados);
-  if (!motoristaAtualizado) return listaAtual;
-
-  const indice = listaAtual.findIndex((motorista) => String(motorista.id) === String(motoristaAtualizado.id));
-
-  if (indice === -1) {
-    return [...listaAtual, motoristaAtualizado].sort((a, b) => a.nome.localeCompare(b.nome));
-  }
-
-  const novaLista = [...listaAtual];
-  novaLista[indice] = {
-    ...novaLista[indice],
-    ...motoristaAtualizado
-  };
-
-  return novaLista;
-}
-
-function criarIconeMoto(motorista) {
-  const status = motorista.statusMapa === 'em_corrida' ? 'em-corrida' : motorista.statusMapa === 'livre' ? 'livre' : 'offline';
-  return L.divIcon({ className: 'monitoramento-moto-marker monitoramento-moto-marker--' + status,
-    iconSize: [64, 64], iconAnchor: [32, 55], html: svgMoto(motorista.emCorrida && motorista.etapaCorrida === 'Destino', COR_CAPACETE[motorista.statusMapa] || COR_CAPACETE.offline) });
-}
-
-function formatarData(valor) {
-  if (!valor) return 'Sem registro';
-
-  const data = new Date(valor);
-  if (Number.isNaN(data.getTime())) return 'Sem registro';
-
-  return data.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  });
-}
-
-function formatarValor(valor) {
-  const numero = Number(valor);
-  return Number.isFinite(numero) ? numero.toFixed(2).replace('.', ',') : '0,00';
-}
+const FORMULARIO_VAZIO = { passageiro: '', telefone: '', embarque: '', destino: '' };
 
 export default function Monitoramento() {
-  const { chamar: chamarRadio } = useRadio();
+  const { chamar, alertar, retornos } = useRadio();
+  const { essencial } = usePlano();
   const navegar = useNavigate();
   const { sucesso, erro: mostrarErro, aviso } = useFeedback();
 
-  const mapaContainerRef = useRef(null);
-  const mapaRef = useRef(null);
-  const marcadoresRef = useRef(new Map());
-  const rotaLayerRef = useRef(null);
-  const rotaAbortRef = useRef(null);
-  const separacaoRef = useRef(null);
+  const mapaContainerRef = useRef(null), mapaRef = useRef(null), marcadoresRef = useRef(new Map());
+  const rotaLayerRef = useRef(null), rotaAbortRef = useRef(null), separacaoRef = useRef(null), centralizouRef = useRef(false);
   const [zoomMapa, setZoomMapa] = useState(0);
 
-  const [nomeAgencia, setNomeAgencia] = useState('');
   const [motoristas, setMotoristas] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [conectadoTempoReal, setConectadoTempoReal] = useState(false);
-  const [atualizadoEm, setAtualizadoEm] = useState(null);
-  const [motoristaSelecionadoId, setMotoristaSelecionadoId] = useState(null);
-  const [cidadeBase, setCidadeBase] = useState('');
-  const [estadoBase, setEstadoBase] = useState('');
+  const [aoVivo, setAoVivo] = useState(false);
+  const [selecionadoId, setSelecionadoId] = useState(null);
+  const [cidade, setCidade] = useState('');
+  const [busca, setBusca] = useState('');
+  const [dialogo, setDialogo] = useState(null); // 'dados' | 'alerta'
+  const [textoAlerta, setTextoAlerta] = useState(ALERTA_PADRAO);
+  const [enviandoAlerta, setEnviandoAlerta] = useState(false);
 
-  const [telPassageiro, setTelPassageiro] = useState('');
-  const [nomePassageiro, setNomePassageiro] = useState('');
-  const [endBusca, setEndBusca] = useState('');
-  const [endDestino, setEndDestino] = useState('');
-  const [tipoValor, setTipoValor] = useState('custom');
-  const [modoDespacho, setModoDespacho] = useState('texto');
-  const [gravacaoCorrida, setGravacaoCorrida] = useState(null);
-  const [valorPersonalizado, setValorPersonalizado] = useState('');
-  const [enviandoCorrida, setEnviandoCorrida] = useState(false);
+  // Nova corrida: áudio é o modo padrão; o texto fica como alternativa.
+  const [porAudio, setPorAudio] = useState(true);
+  const [form, setForm] = useState(FORMULARIO_VAZIO);
+  const [valorEscolhido, setValorEscolhido] = useState(12);
+  const [valorOutro, setValorOutro] = useState('');
+  const [gravacao, setGravacao] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  const { gravando, tempo, comecar, parar, cancelar } = useGravacao();
 
-  const motoristaSelecionado = useMemo(
-    () => motoristas.find((motorista) => String(motorista.id) === String(motoristaSelecionadoId)),
-    [motoristas, motoristaSelecionadoId]
-  );
+  const selecionado = useMemo(() => motoristas.find((m) => String(m.id) === String(selecionadoId)), [motoristas, selecionadoId]);
+  const pedindo = useMemo(() => new Set(retornos.map((r) => String(r.motoristaId))), [retornos]);
+  const valor = valorEscolhido === 'outro' ? Number(String(valorOutro).replace(',', '.')) : valorEscolhido;
+  const resumo = useMemo(() => motoristas.reduce((acc, m) => {
+    if (m.statusMapa === 'livre') acc.livres += 1;
+    if (m.statusMapa === 'em_corrida') acc.emCorrida += 1;
+    if (m.statusMapa === 'offline') acc.semSinal += 1;
+    if (apareceNoMapa(m)) acc.comGps += 1;
+    return acc;
+  }, { livres: 0, emCorrida: 0, semSinal: 0, comGps: 0 }), [motoristas]);
 
-  const valorCorrida = useMemo(() => {
-    if (tipoValor === 'custom') {
-      const valorConvertido = Number(String(valorPersonalizado).replace(',', '.'));
-      return Number.isFinite(valorConvertido) ? valorConvertido : 0;
-    }
-
-    return Number(tipoValor);
-  }, [tipoValor, valorPersonalizado]);
-
-  const resumo = useMemo(() => {
-    return motoristas.reduce(
-      (acc, motorista) => {
-        if (motorista.statusMapa === 'livre') acc.livres += 1;
-        if (motorista.statusMapa === 'em_corrida') acc.emCorrida += 1;
-        if (motorista.statusMapa === 'offline') acc.offline += 1;
-        if (apareceNoMapa(motorista)) acc.localizados += 1;
-        return acc;
-      },
-      { livres: 0, emCorrida: 0, offline: 0, localizados: 0 }
-    );
-  }, [motoristas]);
-
-  const buscarMotoristas = useCallback(
-    async (mostrarCarregando = false) => {
-      const token = localStorage.getItem('tokenAgencia');
-
-      if (!token) {
-        navegar('/login');
-        return;
-      }
-
-      if (mostrarCarregando) setCarregando(true);
-
-      try {
-        const resposta = await fetch(`${API_BASE}/api/Monitoramento/motoristas`, {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
-
-        if (resposta.status === 401) {
-          localStorage.clear();
-          navegar('/login');
-          return;
-        }
-
-        if (!resposta.ok) {
-          const textoErro = await resposta.text();
-          mostrarErro(textoErro || 'Nao foi possivel carregar o monitoramento.');
-          return;
-        }
-
-        const dados = await resposta.json();
-        const lista = Array.isArray(dados.motoristas)
-          ? dados.motoristas.map(normalizarMotorista).filter(Boolean)
-          : [];
-
-        setMotoristas(lista);
-        setCidadeBase(dados.agencia?.cidadeBase || '');
-        setEstadoBase(dados.agencia?.estadoBase || '');
-        setAtualizadoEm(dados.atualizadoEm || new Date().toISOString());
-      } catch (erro) {
-        console.error('Erro ao buscar monitoramento:', erro);
-        mostrarErro('Erro de conexao ao carregar o monitoramento.');
-      } finally {
-        if (mostrarCarregando) setCarregando(false);
-        else setCarregando(false);
-      }
-    },
-    [mostrarErro, navegar]
-  );
+  const buscarMotoristas = useCallback(async () => {
+    if (!tokenAgencia()) { navegar('/login'); return; }
+    try {
+      const resposta = await apiFetch('/api/Monitoramento/motoristas');
+      if (!resposta.ok) { if (resposta.status !== 401) mostrarErro(await mensagemDeErro(resposta, 'Não foi possível carregar o monitoramento.')); return; }
+      const dados = await resposta.json();
+      setMotoristas(Array.isArray(dados.motoristas) ? dados.motoristas.map(normalizarMotorista).filter(Boolean) : []);
+      setCidade(dados.agencia?.cidadeBase ? `${dados.agencia.cidadeBase}, ${dados.agencia.estadoBase || ''}`.replace(/, $/, '') : '');
+    } catch { mostrarErro('Erro de conexão ao carregar o monitoramento.'); }
+    finally { setCarregando(false); }
+  }, [mostrarErro, navegar]);
 
   useEffect(() => {
-    aplicarTemaAgencia();
-    setNomeAgencia(localStorage.getItem('nomeAgencia') || 'Agencia');
-    buscarMotoristas(true);
-
-    const intervalo = setInterval(() => buscarMotoristas(false), 15000);
-
+    buscarMotoristas();
+    const intervalo = setInterval(buscarMotoristas, 15000);
     return () => clearInterval(intervalo);
   }, [buscarMotoristas]);
 
   useEffect(() => {
-    const token = localStorage.getItem('tokenAgencia');
     const agenciaId = localStorage.getItem('idAgencia');
-
-    if (!token || !agenciaId) return undefined;
-
-    const conexao = new signalR.HubConnectionBuilder()
-      .withUrl(`${API_BASE}/hub-corridas`, { accessTokenFactory: () => localStorage.getItem('tokenAgencia') || '' })
-      .withAutomaticReconnect()
-      .build();
-
-    conexao.onreconnected(async () => {
-      setConectadoTempoReal(true);
-      await conexao.invoke('EntrarNoGrupoAgencia', agenciaId);
-      buscarMotoristas(false);
-    });
-
-    conexao.onclose(() => {
-      setConectadoTempoReal(false);
-    });
-
-    conexao.on('MotoristaMonitoramentoAtualizado', (payload) => {
-      setMotoristas((listaAtual) => atualizarMotoristaNaLista(listaAtual, payload));
-      setAtualizadoEm(new Date().toISOString());
-    });
-
+    if (!tokenAgencia() || !agenciaId) return undefined;
+    const conexao = new signalR.HubConnectionBuilder().withUrl(`${API_BASE}/hub-corridas`, { accessTokenFactory: () => tokenAgencia() }).withAutomaticReconnect().build();
+    conexao.onreconnecting(() => setAoVivo(false));
+    conexao.onreconnected(async () => { setAoVivo(true); await conexao.invoke('EntrarNoGrupoAgencia', agenciaId); buscarMotoristas(); });
+    conexao.onclose(() => setAoVivo(false));
+    conexao.on('MotoristaMonitoramentoAtualizado', (payload) => setMotoristas((lista) => atualizarMotoristaNaLista(lista, payload)));
     // Posição em tempo real (o servidor só grava no banco de minuto em minuto).
-    conexao.on('MotoristaPosicao', (p) => {
-      setMotoristas((lista) => lista.map((m) => String(m.id) === String(p.motoristaId)
-        ? { ...m, latitude: p.latitude, longitude: p.longitude, ultimaAtividade: p.ultimaAtividade, temLocalizacao: true }
-        : m));
-      setAtualizadoEm(new Date().toISOString());
-    });
-
-    conexao.on('AtualizarMonitoramento', () => buscarMotoristas(false));
-    conexao.on('AtualizarCorridas', () => buscarMotoristas(false));
-    conexao.on('StatusMotoristaAtualizado', () => buscarMotoristas(false));
-
-    conexao
-      .start()
-      .then(async () => {
-        setConectadoTempoReal(true);
-        await conexao.invoke('EntrarNoGrupoAgencia', agenciaId);
-      })
-      .catch((erro) => {
-        console.error('Erro ao conectar SignalR no monitoramento:', erro);
-        setConectadoTempoReal(false);
-      });
-
-    return () => {
-      conexao.stop();
-    };
+    conexao.on('MotoristaPosicao', (p) => setMotoristas((lista) => lista.map((m) => String(m.id) === String(p.motoristaId)
+      ? { ...m, latitude: p.latitude, longitude: p.longitude, ultimaAtividade: p.ultimaAtividade } : m)));
+    ['AtualizarMonitoramento', 'AtualizarCorridas', 'StatusMotoristaAtualizado'].forEach((evento) => conexao.on(evento, () => buscarMotoristas()));
+    conexao.start().then(async () => { setAoVivo(true); await conexao.invoke('EntrarNoGrupoAgencia', agenciaId); }).catch(() => setAoVivo(false));
+    return () => { conexao.stop(); };
   }, [buscarMotoristas]);
 
   useEffect(() => {
     if (!mapaContainerRef.current || mapaRef.current) return undefined;
-
-    const mapa = L.map(mapaContainerRef.current, {
-      center: CENTRO_PADRAO,
-      zoom: 14,
-      zoomControl: false
-    });
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(mapa);
-
-    L.control.zoom({ position: 'bottomright' }).addTo(mapa);
-
+    const mapa = L.map(mapaContainerRef.current, { center: CENTRO_PADRAO, zoom: 14, zoomControl: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(mapa);
     mapaRef.current = mapa;
-    mapa.on('zoomend', () => setZoomMapa(valor => valor + 1));
+    mapa.on('zoomend', () => setZoomMapa((n) => n + 1));
     const marcadores = marcadoresRef.current;
-
-    const ajustarTamanho = () => mapa.invalidateSize();
-    window.setTimeout(ajustarTamanho, 100);
-    window.addEventListener('resize', ajustarTamanho);
-
-    return () => {
-      window.removeEventListener('resize', ajustarTamanho);
-      marcadores.clear();
-      mapa.remove();
-      mapaRef.current = null;
-    };
+    const ajustar = () => mapa.invalidateSize();
+    const primeiro = window.setTimeout(ajustar, 100);
+    window.addEventListener('resize', ajustar);
+    return () => { window.clearTimeout(primeiro); window.removeEventListener('resize', ajustar); marcadores.clear(); mapa.remove(); mapaRef.current = null; };
   }, []);
+
+  const centralizar = useCallback(() => {
+    const mapa = mapaRef.current;
+    if (!mapa) return;
+    const pontos = motoristas.filter(apareceNoMapa).map((m) => [Number(m.latitude), Number(m.longitude)]);
+    if (pontos.length === 0) mapa.setView(CENTRO_PADRAO, 14);
+    else mapa.fitBounds(L.latLngBounds(pontos), { padding: [56, 56], maxZoom: 15 });
+  }, [motoristas]);
+  // Primeira carga: enquadra a frota online uma vez (depois o mapa fica onde o operador deixou).
+  useEffect(() => {
+    if (centralizouRef.current || !motoristas.some(apareceNoMapa)) return;
+    centralizouRef.current = true;
+    centralizar();
+  }, [motoristas, centralizar]);
 
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!mapa) return;
-
     const idsAtuais = new Set();
     if (separacaoRef.current) separacaoRef.current.removeFrom(mapa);
     const pernas = L.layerGroup().addTo(mapa);
     separacaoRef.current = pernas;
-    const pontos = motoristas.filter(apareceNoMapa).map(m => {
-      const p = mapa.latLngToLayerPoint([Number(m.latitude), Number(m.longitude)]);
-      return { id: String(m.id), x: p.x, y: p.y };
-    });
-    const posicoes = new Map(distribuirMarcadores(pontos, 64).map(p => [p.id, p]));
-    motoristas.forEach((motorista) => {
-      if (!apareceNoMapa(motorista)) return;
-
-      const id = String(motorista.id);
-      const latitude = Number(motorista.latitude);
-      const longitude = Number(motorista.longitude);
+    const visiveis = motoristas.filter(apareceNoMapa);
+    const pontos = visiveis.map((m) => { const p = mapa.latLngToLayerPoint([Number(m.latitude), Number(m.longitude)]); return { id: String(m.id), x: p.x, y: p.y }; });
+    const posicoes = new Map(distribuirMarcadores(pontos, 50).map((p) => [p.id, p]));
+    visiveis.forEach((m) => {
+      const id = String(m.id), latitude = Number(m.latitude), longitude = Number(m.longitude);
       idsAtuais.add(id);
-
-      const marcadorExistente = marcadoresRef.current.get(id);
-      const icone = criarIconeMoto(motorista);
+      const atual = String(selecionadoId) === id;
+      const icone = L.divIcon({ className: 'wr-marcador', iconSize: [46, 46], iconAnchor: [23, 23],
+        html: htmlMarcador({ nome: m.nome, emCorrida: m.statusMapa === 'em_corrida', selecionado: atual, pedindo: pedindo.has(id) }) });
       const ponto = posicoes.get(id);
       const posicao = ponto ? mapa.layerPointToLatLng([ponto.x, ponto.y]) : L.latLng(latitude, longitude);
-      if (ponto?.deslocado) L.polyline([[latitude, longitude], posicao], { color: '#64748b', weight: 1.5, opacity: .6, interactive: false, dashArray: '3 4' }).addTo(pernas);
-
-      if (marcadorExistente) {
-        marcadorExistente.setLatLng(posicao);
-        marcadorExistente.setIcon(icone);
-        marcadorExistente.off('click');
-        marcadorExistente.on('click', () => setMotoristaSelecionadoId(motorista.id));
-      } else {
-        const marcador = L.marker(posicao, {
-          icon: icone,
-          title: motorista.nome
-        });
-
-        marcador.on('click', () => setMotoristaSelecionadoId(motorista.id));
-        marcador.addTo(mapa);
-        marcadoresRef.current.set(id, marcador);
-      }
+      if (ponto?.deslocado) L.polyline([[latitude, longitude], posicao], { color: '#56565f', weight: 1.5, opacity: 0.6, interactive: false, dashArray: '3 4' }).addTo(pernas);
+      let marcador = marcadoresRef.current.get(id);
+      if (marcador) { marcador.setLatLng(posicao); marcador.setIcon(icone); marcador.off('click'); }
+      else { marcador = L.marker(posicao, { icon: icone, title: m.nome, keyboard: true }).addTo(mapa); marcadoresRef.current.set(id, marcador); }
+      marcador.setZIndexOffset(atual ? 1000 : pedindo.has(id) ? 500 : 0);
+      marcador.on('click', () => setSelecionadoId(m.id));
     });
+    marcadoresRef.current.forEach((marcador, id) => { if (!idsAtuais.has(id)) { marcador.removeFrom(mapa); marcadoresRef.current.delete(id); } });
+  }, [motoristas, zoomMapa, selecionadoId, pedindo]);
 
-    marcadoresRef.current.forEach((marcador, id) => {
-      if (!idsAtuais.has(id)) {
-        marcador.removeFrom(mapa);
-        marcadoresRef.current.delete(id);
-      }
-    });
-
-    window.setTimeout(() => mapa.invalidateSize(), 50);
-  }, [motoristas, zoomMapa]);
-
+  // Rota da corrida do motorista selecionado (embarque e destino), quando a corrida tem endereço localizado.
   useEffect(() => {
     const mapa = mapaRef.current;
     if (!mapa) return undefined;
-
-    if (rotaAbortRef.current) {
-      rotaAbortRef.current.abort();
-      rotaAbortRef.current = null;
-    }
-
-    if (rotaLayerRef.current) {
-      rotaLayerRef.current.removeFrom(mapa);
-      rotaLayerRef.current = null;
-    }
-
-    if (!motoristaSelecionado || motoristaSelecionado.statusMapa !== 'em_corrida') {
-      return undefined;
-    }
-
-    const pontoBusca = obterPontoCoordenada(
-      motoristaSelecionado.corridaAtivaLatitudeBusca,
-      motoristaSelecionado.corridaAtivaLongitudeBusca
-    );
-    const pontoDestino = obterPontoCoordenada(
-      motoristaSelecionado.corridaAtivaLatitudeDestino,
-      motoristaSelecionado.corridaAtivaLongitudeDestino
-    );
-    const pontoMoto = obterPontoCoordenada(motoristaSelecionado.latitude, motoristaSelecionado.longitude);
-
-    if (!pontoBusca || !pontoDestino) {
-      return undefined;
-    }
-
-    const camada = L.featureGroup().addTo(mapa);
-    const controlador = new AbortController();
-    rotaLayerRef.current = camada;
-    rotaAbortRef.current = controlador;
-
-    const adicionarPonto = (ponto, cor, titulo) => {
-      L.circleMarker(ponto, {
-        radius: 7,
-        color: '#ffffff',
-        weight: 3,
-        fillColor: cor,
-        fillOpacity: 1
-      })
-        .bindTooltip(titulo, { direction: 'top' })
-        .addTo(camada);
-    };
-
-    if (pontoMoto) adicionarPonto(pontoMoto, '#2563eb', 'Moto');
-    adicionarPonto(pontoBusca, '#16a34a', 'Busca');
-    adicionarPonto(pontoDestino, '#dc2626', 'Destino');
-
-    const emBusca = motoristaSelecionado.etapaCorrida !== 'Destino';
-    const desenharTrecho = async (origem, destino, cor) => {
-      let pontos;
-      let aproximada = false;
+    rotaAbortRef.current?.abort(); rotaAbortRef.current = null;
+    if (rotaLayerRef.current) { rotaLayerRef.current.removeFrom(mapa); rotaLayerRef.current = null; }
+    if (essencial || !selecionado || selecionado.statusMapa !== 'em_corrida') return undefined;
+    const pontoBusca = obterPontoCoordenada(selecionado.corridaAtivaLatitudeBusca, selecionado.corridaAtivaLongitudeBusca);
+    const pontoDestino = obterPontoCoordenada(selecionado.corridaAtivaLatitudeDestino, selecionado.corridaAtivaLongitudeDestino);
+    const pontoMoto = obterPontoCoordenada(selecionado.latitude, selecionado.longitude);
+    if (!pontoBusca || !pontoDestino) return undefined;
+    const camada = L.featureGroup().addTo(mapa), controlador = new AbortController();
+    rotaLayerRef.current = camada; rotaAbortRef.current = controlador;
+    const marcar = (ponto, cor, titulo) => L.circleMarker(ponto, { radius: 7, color: '#ffffff', weight: 3, fillColor: cor, fillOpacity: 1 }).bindTooltip(titulo, { direction: 'top' }).addTo(camada);
+    marcar(pontoBusca, '#8c0bcd', 'Embarque'); marcar(pontoDestino, '#141416', 'Destino');
+    const emBusca = selecionado.etapaCorrida !== 'Destino';
+    const desenhar = async (origem, destino, estilo) => {
+      let pontos, aproximada = false;
       try { pontos = await buscarLinhaRota(origem, destino, controlador.signal); }
       catch { if (controlador.signal.aborted) return; pontos = [origem, destino]; aproximada = true; }
       if (rotaLayerRef.current !== camada || controlador.signal.aborted) return;
-      L.polyline(pontos, { color: cor, weight: 5, opacity: .92, lineCap: 'round', lineJoin: 'round',
-        dashArray: aproximada ? '6 8' : undefined }).bindTooltip(aproximada ? 'Rota aproximada: serviço de rotas indisponível' : cor === '#16a34a' ? 'Busca do passageiro' : 'Trajeto ao destino').addTo(camada);
+      L.polyline(pontos, { weight: 5, opacity: 0.92, lineCap: 'round', lineJoin: 'round', ...estilo, dashArray: aproximada ? '6 8' : estilo.dashArray })
+        .bindTooltip(aproximada ? 'Rota aproximada: serviço de rotas indisponível' : estilo.titulo).addTo(camada);
     };
-    if (emBusca && pontoMoto) desenharTrecho(pontoMoto, pontoBusca, '#16a34a');
-    desenharTrecho(!emBusca && pontoMoto ? pontoMoto : pontoBusca, pontoDestino, '#2563eb');
-    mapa.invalidateSize();
-
-    return () => {
-      controlador.abort();
-
-      if (rotaLayerRef.current === camada) {
-        rotaLayerRef.current.removeFrom(mapa);
-        rotaLayerRef.current = null;
-      }
-
-      if (rotaAbortRef.current === controlador) {
-        rotaAbortRef.current = null;
-      }
-    };
-  }, [motoristaSelecionado]);
+    if (emBusca && pontoMoto) desenhar(pontoMoto, pontoBusca, { color: '#141416', dashArray: '2 10', titulo: 'Até o embarque' });
+    desenhar(!emBusca && pontoMoto ? pontoMoto : pontoBusca, pontoDestino, { color: '#8c0bcd', titulo: 'Trajeto ao destino' });
+    return () => { controlador.abort(); if (rotaLayerRef.current === camada) { camada.removeFrom(mapa); rotaLayerRef.current = null; } };
+  }, [selecionado, essencial]);
 
   useEffect(() => {
-    if (!motoristaSelecionadoId) return;
+    if (selecionadoId && !motoristas.some((m) => String(m.id) === String(selecionadoId))) setSelecionadoId(null);
+  }, [motoristas, selecionadoId]);
+  // Trocar de motorista descarta a gravação em andamento e o áudio já gravado para o anterior.
+  useEffect(() => { cancelar(); setGravacao(null); }, [selecionadoId, cancelar]);
+  useEffect(() => {
+    if (!gravando || tempo < DURACAO_MAXIMA_MS) return;
+    parar().then(setGravacao).catch((e) => mostrarErro(e.message));
+  }, [gravando, tempo, parar, mostrarErro]);
 
-    const aindaExiste = motoristas.some((motorista) => String(motorista.id) === String(motoristaSelecionadoId));
-    if (!aindaExiste) setMotoristaSelecionadoId(null);
-  }, [motoristas, motoristaSelecionadoId]);
-
-  const centralizarMotoristas = () => {
-    const mapa = mapaRef.current;
-    if (!mapa) return;
-
-    const pontos = motoristas
-      .filter(apareceNoMapa)
-      .map((motorista) => [Number(motorista.latitude), Number(motorista.longitude)]);
-
-    if (pontos.length === 0) {
-      mapa.setView(CENTRO_PADRAO, 14);
-      return;
-    }
-
-    mapa.fitBounds(L.latLngBounds(pontos), {
-      padding: [48, 48],
-      maxZoom: 15
-    });
+  const selecionar = (m) => {
+    setSelecionadoId(m.id); setBusca('');
+    const ponto = obterPontoCoordenada(m.latitude, m.longitude);
+    if (ponto && m.statusMapa !== 'offline') mapaRef.current?.setView(ponto, Math.max(mapaRef.current.getZoom(), 15));
+  };
+  const escolherLivre = () => {
+    const livre = motoristas.find((m) => m.statusMapa === 'livre');
+    if (!livre) { aviso('Nenhuma moto livre no mapa.'); return; }
+    selecionar(livre);
+  };
+  const alternarGravacao = async () => {
+    try { if (gravando) setGravacao(await parar()); else await comecar(); }
+    catch (e) { mostrarErro(e.message || 'Não foi possível gravar o áudio.'); }
   };
 
-  const limparFormularioCorrida = () => {
-    setTelPassageiro('');
-    setNomePassageiro('');
-    setEndBusca('');
-    setEndDestino('');
-    setTipoValor('custom');
-    setValorPersonalizado('');
-    setGravacaoCorrida(null);
-  };
-
-  const despacharCorrida = async (evento) => {
+  const despachar = async (evento) => {
     evento.preventDefault();
-
-    if (!motoristaSelecionado) {
-      aviso('Selecione uma moto no mapa.');
-      return;
-    }
-
-    if (!['livre', 'em_corrida'].includes(motoristaSelecionado.statusMapa)) {
-      aviso('Selecione um motoboy online para receber a corrida.');
-      return;
-    }
-
-    if (valorCorrida <= 0) {
-      aviso('Informe um valor valido para a corrida.');
-      return;
-    }
-
-    const porAudio = modoDespacho === 'audio';
-    if (porAudio && !gravacaoCorrida) {
-      aviso('Grave o áudio com o endereço antes de despachar.');
-      return;
-    }
-
-    const token = localStorage.getItem('tokenAgencia');
-    if (!token) {
-      navegar('/login');
-      return;
-    }
-
-    setEnviandoCorrida(true);
-
+    if (essencial || !selecionado || enviando) return;
+    // Só para moto livre e online: nada de fila nem de duas corridas para o mesmo motorista.
+    if (selecionado.statusMapa !== 'livre' || selecionado.suspenso) { aviso('Escolha uma moto livre.'); return; }
+    if (!porAudio && (!form.passageiro.trim() || !form.telefone.trim() || !form.embarque.trim() || !form.destino.trim())) { aviso('Confira os dados do passageiro e o trajeto.'); return; }
+    if (!Number.isFinite(valor) || valor <= 0) { aviso('Confira o valor da corrida.'); return; }
+    if (porAudio && !gravacao) { aviso('Grave o endereço antes de despachar.'); return; }
+    setEnviando(true);
     try {
-      // Na corrida por áudio o endereço vai na gravação; telefone e endereços não são pedidos.
-      const audio = porAudio ? await enviarAudio(gravacaoCorrida, motoristaSelecionado.id) : null;
-      const resposta = await fetch(`${API_BASE}/api/Corrida/nova`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(porAudio ? {
-          audioId: audio.id,
-          nomePassageiro: nomePassageiro.trim() || null,
-          valorDaCorrida: valorCorrida,
-          motoristaExclusivoId: Number(motoristaSelecionado.id)
-        } : {
-          telefonePassageiro: telPassageiro,
-          nomePassageiro,
-          enderecoBusca: endBusca,
-          enderecoDestino: endDestino,
-          valorDaCorrida: valorCorrida,
-          motoristaExclusivoId: Number(motoristaSelecionado.id)
-        })
-      });
-
-      const textoResposta = await resposta.text();
-
-      if (!resposta.ok) {
-        let mensagemErro = textoResposta;
-        try {
-          mensagemErro = JSON.parse(textoResposta).mensagem || mensagemErro;
-        } catch {
-          mensagemErro = mensagemErro || 'Nao foi possivel despachar a corrida.';
-        }
-
-        mostrarErro(mensagemErro || 'Nao foi possivel despachar a corrida.');
-        return;
-      }
-
-      sucesso(
-        motoristaSelecionado.statusMapa === 'em_corrida'
-          ? `Corrida ficará na fila de ${motoristaSelecionado.nome}.`
-          : `Corrida direcionada para ${motoristaSelecionado.nome}.`
-      );
-      limparFormularioCorrida();
-      buscarMotoristas(false);
-    } catch (erro) {
-      console.error('Erro ao despachar corrida pelo monitoramento:', erro);
-      mostrarErro(erro?.message && porAudio ? erro.message : 'Erro de conexao ao despachar a corrida.');
-    } finally {
-      setEnviandoCorrida(false);
-    }
+      // O áudio da corrida é uma gravação enviada junto com o despacho; não abre o canal de rádio.
+      const audio = porAudio ? await enviarAudio(gravacao, selecionado.id) : null;
+      const resposta = await apiFetch('/api/Corrida/nova', { method: 'POST', body: JSON.stringify(porAudio
+        ? { audioId: audio.id, nomePassageiro: form.passageiro.trim() || null, valorDaCorrida: valor, motoristaExclusivoId: Number(selecionado.id) }
+        : { telefonePassageiro: form.telefone.trim(), nomePassageiro: form.passageiro.trim(), enderecoBusca: form.embarque.trim(), enderecoDestino: form.destino.trim(), valorDaCorrida: valor, motoristaExclusivoId: Number(selecionado.id) }) });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta, 'Não foi possível despachar a corrida.')); return; }
+      sucesso(`${porAudio ? 'Áudio' : 'Texto'} • ${moeda(valor)}`, `Corrida direcionada para ${selecionado.nome}`);
+      setForm(FORMULARIO_VAZIO); setGravacao(null); setValorEscolhido(12); setValorOutro('');
+      buscarMotoristas();
+    } catch (e) { mostrarErro(porAudio && e?.message ? e.message : 'Erro de conexão ao despachar a corrida.'); }
+    finally { setEnviando(false); }
   };
 
-  const statusSelecionado = motoristaSelecionado?.statusMapa || 'offline';
-  const podeDespachar = Boolean(motoristaSelecionado && ['livre', 'em_corrida'].includes(statusSelecionado));
-  const localizacaoBaseTexto = cidadeBase && estadoBase ? `${cidadeBase}/${estadoBase}` : 'Cidade base';
+  const enviarAlerta = async (evento) => {
+    evento.preventDefault();
+    const texto = textoAlerta.trim();
+    if (!texto || texto.length > LIMITE_ALERTA || !selecionado) return;
+    setEnviandoAlerta(true);
+    try {
+      // O texto aparece sobre qualquer tela do app do motorista; o bipe de alerta toca junto.
+      const resposta = await apiFetch('/api/Avisos', { method: 'POST', body: JSON.stringify({ texto, todos: false, motoristaIds: [Number(selecionado.id)] }) });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta, 'Não foi possível enviar o alerta.')); return; }
+      alertar('Motorista', Number(selecionado.id)).catch(() => {});
+      setDialogo(null); setTextoAlerta(ALERTA_PADRAO); sucesso(`Alerta enviado para ${selecionado.nome}.`);
+    } catch { mostrarErro('Erro de conexão ao enviar o alerta.'); }
+    finally { setEnviandoAlerta(false); }
+  };
+
+  const termo = busca.trim().toLowerCase();
+  const encontrados = termo ? motoristas.filter((m) => m.statusMapa !== 'offline' && `${m.nome} ${m.placaMoto}`.toLowerCase().includes(termo)) : [];
+  const online = selecionado ? selecionado.statusMapa !== 'offline' : false;
+  const abrirAlerta = () => { if (!online) { aviso('Motorista offline.'); return; } setTextoAlerta(ALERTA_PADRAO); setDialogo('alerta'); };
+  const abrirRadio = () => { setDialogo(null); chamar('Motorista', selecionado.id); };
 
   return (
-    <div className="monitoramento-fundo">
-      <Navbar nomeAgencia={nomeAgencia} />
-
-      <main className="monitoramento-shell">
-        <header className="monitoramento-topo">
+    <>
+      <Navbar />
+      <main className="wide monitor">
+        <div className="between title">
           <div>
-            <p className="monitoramento-contexto">{localizacaoBaseTexto}</p>
-            <h2>Monitoramento</h2>
+            <h1>Monitoramento</h1>
+            <div className="town"><Icone nome="pin" tam={15} /> {cidade || 'Cidade base'} <i /> <b className={aoVivo ? 'aoVivo' : ''}><Icone nome="live" tam={15} />{aoVivo ? 'Ao vivo' : 'Atualizando'}</b></div>
           </div>
-
-          <div className="monitoramento-acoes-topo">
-            <span className={`monitoramento-tempo-real ${conectadoTempoReal ? 'monitoramento-tempo-real--ativo' : ''}`}>
-              {conectadoTempoReal ? 'Tempo real ligado' : 'Atualizando por consulta'}
-            </span>
-
-            <button type="button" className="monitoramento-botao-secundario" onClick={centralizarMotoristas}>
-              Centralizar
-            </button>
-
-            <button type="button" className="monitoramento-botao-secundario" onClick={() => buscarMotoristas(true)}>
-              Atualizar
-            </button>
+          <div className="metrics">
+            <div><strong className="green">{resumo.livres}</strong><span>Livres</span></div>
+            <div><strong className="red">{resumo.emCorrida}</strong><span>Em corrida</span></div>
+            <div><strong>{resumo.semSinal}</strong><span>Sem sinal</span></div>
+            <div><strong>{resumo.comGps}</strong><span>Com GPS</span></div>
           </div>
-        </header>
+        </div>
 
-        <section className="monitoramento-resumo" aria-label="Resumo do monitoramento">
-          <div className="monitoramento-resumo-item monitoramento-resumo-item--livre">
-            <span>Livres</span>
-            <strong>{resumo.livres}</strong>
-          </div>
-
-          <div className="monitoramento-resumo-item monitoramento-resumo-item--corrida">
-            <span>Em corrida</span>
-            <strong>{resumo.emCorrida}</strong>
-          </div>
-
-          <div className="monitoramento-resumo-item">
-            <span>Sem sinal</span>
-            <strong>{resumo.offline}</strong>
-          </div>
-
-          <div className="monitoramento-resumo-item">
-            <span>Com GPS</span>
-            <strong>{resumo.localizados}</strong>
-          </div>
-        </section>
-
-        <section className="monitoramento-grade">
-          <div className="monitoramento-mapa-area">
-            <div ref={mapaContainerRef} className="monitoramento-mapa" aria-label="Mapa de motoboys" />
-
-            {carregando && (
-              <div className="monitoramento-mapa-overlay">
-                <span>Carregando monitoramento...</span>
+        <div className="workspace">
+          <section className="atlas" aria-label="Mapa da frota">
+            <div ref={mapaContainerRef} className="mapaReal" />
+            {carregando && <p className="mapaAviso">Carregando o mapa da frota…</p>}
+            {!carregando && resumo.comGps === 0 && <p className="mapaAviso">Nenhuma moto online no mapa.</p>}
+            <div className="finder">
+              <Icone nome="search" tam={19} />
+              <input type="search" id="find" placeholder="Buscar motorista ou placa" aria-label="Buscar motorista ou placa" autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)} />
+              <div id="matches" hidden={!termo}>
+                {encontrados.length === 0 ? <Vazio>Nenhum motorista online.</Vazio> : encontrados.map((m) => (
+                  <button key={m.id} type="button" className="match cursor-interaction" onClick={() => selecionar(m)}>{m.nome}<Disponibilidade online emCorrida={m.emCorrida} /></button>
+                ))}
               </div>
-            )}
-
-            {!carregando && resumo.localizados === 0 && (
-              <div className="monitoramento-mapa-overlay monitoramento-mapa-overlay--vazio">
-                <span>Nenhum motoboy online no mapa.</span>
-              </div>
-            )}
-
-            <div className="monitoramento-legenda">
-              <span><i className="monitoramento-legenda-cor monitoramento-legenda-cor--livre" /> Livre</span>
-              <span><i className="monitoramento-legenda-cor monitoramento-legenda-cor--corrida" /> Em corrida</span>
             </div>
-          </div>
+            <div className="control">
+              <BotaoIcone icone="aim" rotulo="Centralizar mapa" onClick={centralizar} />
+              <BotaoIcone icone="rotate" rotulo="Atualizar mapa" onClick={() => { buscarMotoristas(); mapaRef.current?.invalidateSize(); }} />
+            </div>
+            <div className="control zoom">
+              <BotaoIcone icone="plus" rotulo="Ampliar mapa" onClick={() => mapaRef.current?.zoomIn()} />
+              <BotaoIcone icone="minus" rotulo="Reduzir mapa" onClick={() => mapaRef.current?.zoomOut()} />
+            </div>
+            <div className="legend">
+              <span className="free"><Icone nome="bike" tam={19} /> Livre</span>
+              <span className="ongoing"><Icone nome="bike" tam={19} /> Em corrida</span>
+            </div>
+          </section>
 
-          <aside className="monitoramento-lateral">
-            {motoristaSelecionado ? (
+          <aside className="dispatch">
+            {!selecionado ? <Vazio>Selecione uma moto no mapa para ver o motorista, falar no rádio ou enviar um alerta.</Vazio> : (
               <>
-                <div className="monitoramento-motorista-topo">
+                <div className="between who">
                   <div>
-                    <span className={`monitoramento-status monitoramento-status--${statusSelecionado}`}>
-                      {STATUS_LABEL[statusSelecionado] || 'Sem sinal'}
-                    </span>
-                    <h3>{motoristaSelecionado.nome}</h3>
-                    <button className="radio-beep monitor-radio" disabled={!['livre', 'em_corrida'].includes(statusSelecionado)} onClick={() => chamarRadio('Motorista', motoristaSelecionado.id)}><RadioIcon />Conectar rádio</button>
+                    <div className="name"><h2>{selecionado.nome}</h2><Disponibilidade online={online} emCorrida={selecionado.emCorrida} suspenso={selecionado.suspenso} /></div>
+                    <button type="button" className="link cursor-interaction" onClick={() => setDialogo('dados')}>{selecionado.placaMoto || 'Sem placa'}<span>Ver dados</span></button>
+                  </div>
+                  <div className="floats">
+                    <BotaoIcone icone="radio" rotulo={`Rádio com ${selecionado.nome}`} disabled={!online} onClick={abrirRadio} />
+                    <BotaoIcone icone="bell" rotulo={`Enviar alerta para ${selecionado.nome}`} classe="urgent" onClick={abrirAlerta} />
                   </div>
                 </div>
+                <div id="callback">
+                  {pedindo.has(String(selecionado.id)) && (
+                    <button type="button" className="wrbtn returnBtn cursor-interaction" onClick={abrirRadio}><Icone nome="radio" tam={17} />Retornar solicitação</button>
+                  )}
+                </div>
 
-                <dl className="monitoramento-dados">
-                  <div>
-                    <dt>Telefone</dt>
-                    <dd>{motoristaSelecionado.telefone || 'Nao informado'}</dd>
+                {essencial ? (
+                  <div className="radioOnly">
+                    <Icone nome="radio" tam={56} />
+                    <h2>Rádio individual</h2>
+                    <p>{[selecionado.nome, selecionado.telefone].filter(Boolean).join(' • ')}</p>
+                    <button type="button" className="wrbtn black cursor-interaction" disabled={!online} onClick={abrirRadio}>Abrir rádio</button>
                   </div>
-
-                  <div>
-                    <dt>Placa</dt>
-                    <dd>{motoristaSelecionado.placaMoto || 'Nao informada'}</dd>
+                ) : selecionado.emCorrida ? (
+                  <div className="running">
+                    <h2>Em andamento</h2>
+                    <h3>{selecionado.etapaCorrida === 'Destino' ? 'A caminho do destino' : 'Buscando o passageiro'}</h3>
+                    {selecionado.corridaAtivaAudioId
+                      ? <AudioCorrida key={selecionado.corridaAtivaAudioId} audioId={selecionado.corridaAtivaAudioId} rotulo="Endereço no áudio" />
+                      : <div className="shortway"><span>{selecionado.corridaAtivaBusca || 'Embarque não informado'}</span><span>{selecionado.corridaAtivaDestino || 'Destino não informado'}</span></div>}
+                    <p>Escolha uma moto livre para outro despacho.</p>
+                    <button type="button" className="wrbtn cursor-interaction" onClick={escolherLivre}>Ver moto livre</button>
                   </div>
-
-                  <div>
-                    <dt>Ultima atualizacao</dt>
-                    <dd>{formatarData(motoristaSelecionado.ultimaAtividade)}</dd>
-                  </div>
-
-                  {motoristaSelecionado.emCorrida && (
-                    <div>
-                      <dt>Corrida atual</dt>
-                      <dd>
-                        {motoristaSelecionado.corridaAtivaAudioId ? (
-                          <>
-                            <span className="monitoramento-endereco-audio"><IconeMicrofone tamanho={15} /> Endereço no áudio</span>
-                            <AudioPlayer key={motoristaSelecionado.corridaAtivaAudioId} audioId={motoristaSelecionado.corridaAtivaAudioId} className="monitoramento-audio-corrida" />
-                          </>
-                        ) : (
-                          <>
-                            {motoristaSelecionado.corridaAtivaBusca || 'Busca nao informada'}
-                            <br />
-                            {motoristaSelecionado.corridaAtivaDestino || 'Destino nao informado'}
-                          </>
-                        )}
-                      </dd>
+                ) : !online || selecionado.suspenso ? <Vazio>Selecione uma moto online.</Vazio> : (
+                  <form id="sendRide" onSubmit={despachar}>
+                    <div className="between rowtitle">
+                      <h2>Nova corrida</h2>
+                      <Segmentos rotulo="Como enviar a corrida" valor={porAudio ? 'audio' : 'texto'} onChange={(v) => setPorAudio(v === 'audio')}
+                        opcoes={[['audio', <><Icone nome="mic" tam={15} />Áudio</>], ['texto', <><Icone nome="edit" tam={15} />Texto</>]]} />
                     </div>
-                  )}
-                </dl>
-
-                <form className="monitoramento-form" onSubmit={despacharCorrida}>
-                  <h4>Despachar para este motoboy</h4>
-
-                  <div className="monitoramento-modos" role="tablist" aria-label="Como enviar a corrida">
-                    <button type="button" role="tab" aria-selected={modoDespacho === 'texto'} className={modoDespacho === 'texto' ? 'ativo' : ''} onClick={() => setModoDespacho('texto')} disabled={enviandoCorrida}>
-                      Digitar endereço
+                    {porAudio ? (
+                      <>
+                        <div className="soundPanel">
+                          {gravacao ? <AudioCorrida blob={gravacao.blob} rotulo="Áudio da corrida" duracaoMs={gravacao.duracaoMs} /> : (
+                            <button type="button" className="recordBtn cursor-interaction" onClick={alternarGravacao} disabled={enviando}>
+                              <Icone nome="mic" tam={29} />
+                              <b>{gravando ? 'Finalizar gravação' : 'Gravar áudio'}</b>
+                              <small>{gravando ? `${formatarDuracao(tempo)} • máx. ${formatarDuracao(DURACAO_MAXIMA_MS)}` : 'Fale o embarque e o destino'}</small>
+                            </button>
+                          )}
+                          {gravacao && <button type="button" className="link cursor-interaction" onClick={() => setGravacao(null)} disabled={enviando}>Gravar novamente</button>}
+                        </div>
+                        <Campo rotulo="Passageiro (opcional)" name="p" maxLength={50} value={form.passageiro} onChange={(e) => setForm({ ...form, passageiro: e.target.value })} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="two">
+                          <Campo rotulo="Passageiro" name="p" required maxLength={50} value={form.passageiro} onChange={(e) => setForm({ ...form, passageiro: e.target.value })} />
+                          <Campo rotulo="Telefone" name="t" type="tel" inputMode="tel" required maxLength={17} value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} />
+                        </div>
+                        <div className="addr">
+                          <Campo rotulo="Embarque" name="b" required maxLength={110} value={form.embarque} onChange={(e) => setForm({ ...form, embarque: e.target.value })} />
+                          <Campo rotulo="Destino" name="d" required maxLength={110} value={form.destino} onChange={(e) => setForm({ ...form, destino: e.target.value })} />
+                        </div>
+                      </>
+                    )}
+                    <div className="price">
+                      <span>Valor da corrida</span>
+                      <Segmentos rotulo="Valor da corrida" valor={valorEscolhido} onChange={setValorEscolhido} opcoes={[[7, moeda(7)], [12, moeda(12)], ['outro', 'Outro']]} />
+                      {valorEscolhido === 'outro' && <Campo rotulo="Valor em reais" name="v" inputMode="decimal" required maxLength={8} placeholder="0,00" value={valorOutro} onChange={(e) => setValorOutro(e.target.value.replace(/[^\d,.]/g, ''))} />}
+                    </div>
+                    <button className="wrbtn black submit cursor-interaction" type="submit" disabled={enviando || gravando}>
+                      <Icone nome="send" tam={18} /><span>{enviando ? 'Despachando…' : porAudio ? 'Despachar áudio' : 'Despachar texto'}</span>
+                      <strong id="fare">{Number.isFinite(valor) && valor > 0 ? moeda(valor) : '—'}</strong>
                     </button>
-                    <button type="button" role="tab" aria-selected={modoDespacho === 'audio'} className={modoDespacho === 'audio' ? 'ativo' : ''} onClick={() => setModoDespacho('audio')} disabled={enviandoCorrida}>
-                      <IconeMicrofone tamanho={17} /> Áudio
-                    </button>
-                  </div>
-
-                  {modoDespacho === 'audio' ? (
-                    <>
-                      <GravadorAudio gravacao={gravacaoCorrida} onGravacao={setGravacaoCorrida} desabilitado={!podeDespachar || enviandoCorrida} />
-                      <input
-                        type="text"
-                        placeholder="Passageiro (opcional)"
-                        value={nomePassageiro}
-                        onChange={(e) => setNomePassageiro(e.target.value)}
-                        disabled={!podeDespachar || enviandoCorrida}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <div className="monitoramento-input-duplo">
-                        <input
-                          type="tel"
-                          inputMode="numeric"
-                          autoComplete="tel"
-                          placeholder="Telefone"
-                          value={telPassageiro}
-                          onChange={(e) => setTelPassageiro(e.target.value)}
-                          required
-                          disabled={!podeDespachar || enviandoCorrida}
-                        />
-
-                        <input
-                          type="text"
-                          placeholder="Passageiro"
-                          value={nomePassageiro}
-                          onChange={(e) => setNomePassageiro(e.target.value)}
-                          required
-                          disabled={!podeDespachar || enviandoCorrida}
-                        />
-                      </div>
-
-                      <input
-                        type="text"
-                        placeholder="Endereco de busca"
-                        value={endBusca}
-                        onChange={(e) => setEndBusca(e.target.value)}
-                        required
-                        disabled={!podeDespachar || enviandoCorrida}
-                      />
-
-                      <input
-                        type="text"
-                        placeholder="Destino"
-                        value={endDestino}
-                        onChange={(e) => setEndDestino(e.target.value)}
-                        required
-                        disabled={!podeDespachar || enviandoCorrida}
-                      />
-                    </>
-                  )}
-
-                  <div className="monitoramento-valores">
-                    <label>
-                      <input
-                        type="radio"
-                        value="custom"
-                        checked={tipoValor === 'custom'}
-                        onChange={() => setTipoValor('custom')}
-                        disabled={!podeDespachar || enviandoCorrida}
-                      />
-                      Outro
-                    </label>
-                    <label>
-                      <input
-                        type="radio"
-                        value="7"
-                        checked={tipoValor === '7'}
-                        onChange={() => setTipoValor('7')}
-                        disabled={!podeDespachar || enviandoCorrida}
-                      />
-                      R$ 7,00
-                    </label>
-
-                    <label>
-                      <input
-                        type="radio"
-                        value="12"
-                        checked={tipoValor === '12'}
-                        onChange={() => setTipoValor('12')}
-                        disabled={!podeDespachar || enviandoCorrida}
-                      />
-                      R$ 12,00
-                    </label>
-
-                  </div>
-
-                  {tipoValor === 'custom' && (
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="Valor"
-                      value={valorPersonalizado}
-                      onChange={(e) => setValorPersonalizado(e.target.value)}
-                      required
-                      disabled={!podeDespachar || enviandoCorrida}
-                    />
-                  )}
-
-                  <button type="submit" className="monitoramento-botao-despachar" disabled={!podeDespachar || enviandoCorrida}>
-                    {enviandoCorrida ? 'Despachando...' : `${modoDespacho === 'audio' ? 'Despachar áudio' : 'Despachar'} R$ ${formatarValor(valorCorrida)}`}
-                  </button>
-
-                  {!podeDespachar && (
-                    <p className="monitoramento-alerta-form">
-                      Selecione uma moto online para direcionar uma nova corrida.
-                    </p>
-                  )}
-                </form>
+                  </form>
+                )}
               </>
-            ) : (
-              <div className="monitoramento-selecao-vazia">
-                <h3>Selecione uma moto no mapa</h3>
-                <p>Ao clicar em um motoboy online, os dados aparecem aqui e a corrida pode ser direcionada para ele.</p>
-              </div>
             )}
-
-            <footer className="monitoramento-rodape-lateral">
-              Atualizado: {formatarData(atualizadoEm)}
-            </footer>
           </aside>
-        </section>
+        </div>
       </main>
-    </div>
+
+      {dialogo === 'dados' && selecionado && (
+        <Dialogo titulo={selecionado.nome} onFechar={() => setDialogo(null)}>
+          <p>{[selecionado.placaMoto, selecionado.telefone].filter(Boolean).join(' • ') || 'Sem placa e telefone no cadastro'}</p>
+          <small>Última atualização: {selecionado.ultimaAtividade ? dataApi(selecionado.ultimaAtividade).toLocaleString('pt-BR') : 'sem registro'}</small>
+          <Item icone="radio" onClick={abrirRadio}>Abrir rádio</Item>
+          <Item icone="bell" onClick={abrirAlerta}>Enviar alerta</Item>
+        </Dialogo>
+      )}
+      {dialogo === 'alerta' && selecionado && (
+        <Dialogo titulo={`Alerta para ${selecionado.nome}`} onFechar={() => setDialogo(null)}>
+          <form id="urgent" onSubmit={enviarAlerta}>
+            <label className="input">Aparece sobre a tela do motorista
+              <textarea required maxLength={LIMITE_ALERTA} name="text" rows={3} value={textoAlerta} onChange={(e) => setTextoAlerta(e.target.value)} />
+            </label>
+            <small aria-live="polite">{textoAlerta.length}/{LIMITE_ALERTA} • O alerta expira em 24 horas.</small>
+            <button type="submit" className="wrbtn black cursor-interaction" disabled={enviandoAlerta}><Icone nome="bell" tam={18} />{enviandoAlerta ? 'Enviando…' : 'Enviar alerta'}</button>
+          </form>
+        </Dialogo>
+      )}
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COR_CAPACETE, COR_CAPACETE_PASSAGEIRO, distribuirMarcadores, svgMoto } from '../src/Pages/Monitoramento/mapaMotoristas.js';
+import { distribuirMarcadores, htmlMarcador } from '../src/Pages/Monitoramento/mapaMotoristas.js';
 
 test('motorista isolado mantém exatamente a posição original', () => {
   assert.deepEqual(distribuirMarcadores([{ id: 1, x: 15, y: 25 }]), [{ id: 1, x: 15, y: 25 }]);
@@ -20,11 +20,14 @@ test('expandir um grupo não sobrepõe motoristas vizinhos', () => {
   for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++)
     assert.ok(Math.hypot(r[i].x - r[j].x, r[i].y - r[j].y) >= 63.99);
 });
-test('ícone com passageiro inclui o segundo capacete', () => {
-  assert.ok(!svgMoto(false).includes(COR_CAPACETE_PASSAGEIRO)); assert.ok(svgMoto(true).includes(COR_CAPACETE_PASSAGEIRO));
+test('marcador mostra livre ou em corrida, o nome só do selecionado e o anel de quem pediu o retorno', () => {
+  const livre = htmlMarcador({ nome: 'Lucas Silva' });
+  assert.ok(livre.includes('wr-moto--livre')); assert.ok(!livre.includes('<b>')); assert.ok(!livre.includes('wr-moto--pede'));
+  const atual = htmlMarcador({ nome: 'Lucas Silva', emCorrida: true, selecionado: true, pedindo: true });
+  assert.ok(atual.includes('wr-moto--corrida')); assert.ok(atual.includes('wr-moto--atual')); assert.ok(atual.includes('<b>Lucas</b>'));
+  assert.ok(atual.includes('wr-moto--pede'));
 });
-test('capacete do piloto fica verde livre, vermelho em corrida e mantém o cinza offline', () => {
-  assert.ok(svgMoto(false, COR_CAPACETE.livre).includes('fill="#16a34a"'));
-  assert.ok(svgMoto(true, COR_CAPACETE.em_corrida).includes('fill="#dc2626"'));
-  assert.ok(svgMoto(false).includes('fill="#f1f5f9"'));
+test('nome do motorista não vira marcação no mapa', () => {
+  const html = htmlMarcador({ nome: '<img src=x onerror=alert(1)> Teste', selecionado: true });
+  assert.ok(!html.includes('<img')); assert.ok(html.includes('&lt;img'));
 });

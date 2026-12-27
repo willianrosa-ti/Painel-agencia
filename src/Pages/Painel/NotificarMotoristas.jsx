@@ -1,142 +1,96 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFeedback } from '../../Components/Feedback/useFeedback';
+import { apiFetch, mensagemDeErro, tokenAgencia } from '../../Services/api';
+import { Campo, Icone, Segmentos } from '../../wr/ui';
+import { dataApi, hora } from '../../wr/formatos';
 
-const API_BASE = 'https://motoapp-bwadauh0dbcqbubb.centralus-01.azurewebsites.net';
 const LIMITE_TEXTO = 1000;
+const VALIDADE_MS = 24 * 60 * 60 * 1000;
 
-function formatarDataHora(valor) {
-  const data = new Date(/Z|[+-]\d\d:\d\d$/.test(valor) ? valor : `${valor}Z`);
-  return Number.isNaN(data.getTime()) ? '' : data.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-}
-
-// O aviso aparece no meio da tela do app do motorista, em qualquer página, e fica guardado nas Notificações dele.
+// Aviso coletivo de texto para todos ou para os escolhidos. Aparece sobre a tela do app do motorista e fica nos avisos
+// dele por 24 horas. O painel mostra quantos já leram o último aviso e a hora em que ele expira.
 export default function NotificarMotoristas({ frota }) {
   const { sucesso, erro: mostrarErro, aviso } = useFeedback();
   const [texto, setTexto] = useState('');
-  const [modo, setModo] = useState('todos');
+  const [todos, setTodos] = useState(true);
   const [selecionados, setSelecionados] = useState(() => new Set());
   const [busca, setBusca] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [enviados, setEnviados] = useState([]);
 
-  const motoristas = useMemo(() => [...frota].sort((a, b) => String(a.nome).localeCompare(String(b.nome))), [frota]);
-  const filtrados = motoristas.filter(m => `${m.nome} ${m.placaMoto || ''}`.toLowerCase().includes(busca.toLowerCase()));
+  const motoristas = useMemo(() => [...frota].filter((m) => !m.suspenso).sort((a, b) => String(a.nome).localeCompare(String(b.nome))), [frota]);
+  const visiveis = motoristas.filter((m) => `${m.nome} ${m.placaMoto || ''}`.toLowerCase().includes(busca.trim().toLowerCase()));
+  // Quem saiu da frota deixa de estar escolhido.
+  const escolhidos = [...selecionados].filter((id) => motoristas.some((m) => m.id === id));
+  const destinatarios = todos ? motoristas.length : escolhidos.length;
 
   const carregarEnviados = useCallback(async () => {
-    const token = localStorage.getItem('tokenAgencia');
-    if (!token) return;
+    if (!tokenAgencia()) return;
     try {
-      const resposta = await fetch(`${API_BASE}/api/Avisos/enviados`, { headers: { Authorization: `Bearer ${token}` } });
+      const resposta = await apiFetch('/api/Avisos/enviados');
       if (resposta.ok) setEnviados(await resposta.json());
-    } catch { /* Sem conexão: o histórico é atualizado na próxima consulta. */ }
+    } catch { /* sem conexão: a próxima consulta atualiza */ }
   }, []);
-
   useEffect(() => {
     carregarEnviados();
     const intervalo = setInterval(() => { if (document.visibilityState === 'visible') carregarEnviados(); }, 30000);
     return () => clearInterval(intervalo);
   }, [carregarEnviados]);
 
-  function alternarMotorista(id) {
-    setSelecionados(atual => {
-      const novo = new Set(atual);
-      if (novo.has(id)) novo.delete(id); else novo.add(id);
-      return novo;
-    });
-  }
+  const alternar = (id) => setSelecionados((atual) => { const novo = new Set(atual); if (novo.has(id)) novo.delete(id); else novo.add(id); return novo; });
 
-  async function enviar(e) {
-    e.preventDefault();
+  async function enviar(evento) {
+    evento.preventDefault();
     const conteudo = texto.trim();
-    if (!conteudo) { aviso('Escreva o aviso antes de enviar.'); return; }
-    if (modo === 'escolher' && selecionados.size === 0) { aviso('Escolha ao menos um motorista.'); return; }
-
+    if (!conteudo) { aviso('Escreva um aviso.'); return; }
+    if (destinatarios === 0) { aviso(todos ? 'Cadastre motoristas na Frota para enviar avisos.' : 'Escolha pelo menos um motorista.'); return; }
     setEnviando(true);
     try {
-      const resposta = await fetch(`${API_BASE}/api/Avisos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('tokenAgencia')}` },
-        body: JSON.stringify({ texto: conteudo, todos: modo === 'todos', motoristaIds: modo === 'todos' ? null : [...selecionados] })
-      });
-      const corpo = await resposta.text();
-      let dados = {};
-      try { dados = corpo ? JSON.parse(corpo) : {}; } catch { dados = {}; }
-      if (!resposta.ok) { mostrarErro(dados.mensagem || 'Não foi possível enviar o aviso.', 'Erro ao notificar'); return; }
-
-      sucesso(dados.enviados === 1 ? 'Aviso enviado para 1 motorista.' : `Aviso enviado para ${dados.enviados} motoristas.`);
-      setTexto('');
-      setSelecionados(new Set());
-      carregarEnviados();
-    } catch {
-      mostrarErro('Erro de conexão ao enviar o aviso.');
-    } finally {
-      setEnviando(false);
-    }
+      const resposta = await apiFetch('/api/Avisos', { method: 'POST', body: JSON.stringify({ texto: conteudo, todos, motoristaIds: todos ? null : escolhidos }) });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta, 'Não foi possível enviar o aviso.')); return; }
+      const dados = await resposta.json().catch(() => ({}));
+      const total = dados.enviados ?? destinatarios;
+      sucesso(total === 1 ? 'Aviso enviado para 1 motorista.' : `Aviso enviado para ${total} motoristas.`);
+      setTexto(''); setSelecionados(new Set()); carregarEnviados();
+    } catch { mostrarErro('Erro de conexão ao enviar o aviso.'); }
+    finally { setEnviando(false); }
   }
 
+  const ultimo = enviados.find((lote) => Date.now() - dataApi(lote.criadoEm).getTime() < VALIDADE_MS);
   return (
-    <>
-      <h3 className="titulo-verde">📣 Notificar motoristas</h3>
-      <form onSubmit={enviar} className="formulario-corrida formulario-aviso">
-        <textarea
-          className="input-padrao aviso-texto"
-          placeholder="Escreva o aviso para os motoristas…"
-          value={texto}
-          maxLength={LIMITE_TEXTO}
-          rows={4}
-          onChange={e => setTexto(e.target.value)}
-          required
-        />
-        <small className="aviso-contador">{texto.length}/{LIMITE_TEXTO}</small>
-
-        <div className="grupo-radio-valor aviso-destino">
-          <span className="label-valor">Enviar para:</span>
-          <label className="opcao-radio"><input type="radio" checked={modo === 'todos'} onChange={() => setModo('todos')} /> Todos os motoristas ({motoristas.length})</label>
-          <label className="opcao-radio"><input type="radio" checked={modo === 'escolher'} onChange={() => setModo('escolher')} /> Escolher motoristas</label>
-        </div>
-
-        {modo === 'escolher' && (
-          <div className="aviso-escolha">
-            <div className="aviso-escolha-acoes">
-              <input type="search" className="input-padrao" placeholder="Buscar motorista ou placa…" value={busca} onChange={e => setBusca(e.target.value)} />
-              <button type="button" onClick={() => setSelecionados(new Set(filtrados.map(m => m.id)))}>Marcar todos</button>
-              <button type="button" onClick={() => setSelecionados(new Set())}>Limpar</button>
+    <aside className="avisos">
+      <h2>Notificar motoristas</h2>
+      <form id="avisar" onSubmit={enviar}>
+        <label className="input">Aviso
+          <textarea name="memo" required maxLength={LIMITE_TEXTO} rows={4} placeholder="Escreva para a equipe…" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        </label>
+        <small id="len" aria-live="polite">{texto.length}/{LIMITE_TEXTO} • Expira em 24 h</small>
+        <Segmentos rotulo="Quem recebe o aviso" valor={todos ? 'todos' : 'escolher'} onChange={(v) => setTodos(v === 'todos')} opcoes={[['todos', `Todos (${motoristas.length})`], ['escolher', 'Escolher']]} />
+        {!todos && (
+          <div className="choices">
+            <Campo rotulo="Buscar motorista ou placa" name="findName" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
+            <div className="between">
+              <button type="button" className="link cursor-interaction" onClick={() => setSelecionados(new Set([...selecionados, ...visiveis.map((m) => m.id)]))}>Marcar visíveis</button>
+              <button type="button" className="link cursor-interaction" onClick={() => setSelecionados(new Set())}>Limpar</button>
             </div>
-            <ul className="aviso-lista-motoristas">
-              {filtrados.map(m => (
-                <li key={m.id}>
-                  <label>
-                    <input type="checkbox" checked={selecionados.has(m.id)} onChange={() => alternarMotorista(m.id)} />
-                    <span className={`aviso-status ${m.online ? 'aviso-status--online' : ''}`} aria-hidden="true" />
-                    <strong>{m.nome}</strong>
-                    <small>{m.placaMoto}{m.online ? ' · online' : ' · offline'}</small>
-                  </label>
-                </li>
+            <div className="names">
+              {visiveis.map((m) => (
+                <label key={m.id}><input type="checkbox" name="dest" checked={selecionados.has(m.id)} onChange={() => alternar(m.id)} />{m.nome} <small>{[m.placaMoto, m.online ? 'online' : 'offline'].filter(Boolean).join(' · ')}</small></label>
               ))}
-              {filtrados.length === 0 && <li className="aviso-vazio">Nenhum motorista encontrado.</li>}
-            </ul>
-            <small className="aviso-contador">{selecionados.size} selecionado{selecionados.size === 1 ? '' : 's'}</small>
+              {visiveis.length === 0 && <small>Nenhum motorista encontrado.</small>}
+            </div>
           </div>
         )}
-
-        <button type="submit" className="botao-despachar" disabled={enviando}>
-          {enviando ? 'ENVIANDO...' : 'ENVIAR AVISO'}
-        </button>
+        <small>{destinatarios === 1 ? '1 motorista vai receber.' : `${destinatarios} motoristas vão receber.`}</small>
+        <button type="submit" className="wrbtn black cursor-interaction" disabled={enviando || destinatarios === 0}><Icone nome="send" tam={18} />{enviando ? 'Enviando…' : 'Enviar aviso'}</button>
       </form>
-
-      <div className="avisos-enviados">
-        <h4>Último aviso enviado</h4>
-        {enviados.length === 0 ? (
-          <p className="texto-vazio">Nenhum aviso enviado ainda.</p>
-        ) : enviados.slice(0, 1).map(lote => (
-          <div key={lote.loteId} className="aviso-enviado">
-            <p>{lote.texto}</p>
-            <small>
-              {formatarDataHora(lote.criadoEm)} · {lote.total === 1 ? lote.destinatarios[0] : `${lote.total} motoristas`} · visto por {lote.vistos}/{lote.total}
-            </small>
-          </div>
-        ))}
-      </div>
-    </>
+      {ultimo && (
+        <>
+          <h3>Último aviso</h3>
+          <p className="bubble">{ultimo.texto}</p>
+          <small>Lido por {ultimo.vistos} de {ultimo.total} • Expira às {hora(dataApi(ultimo.criadoEm).getTime() + VALIDADE_MS)}</small>
+        </>
+      )}
+    </aside>
   );
 }

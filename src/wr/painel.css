@@ -1,0 +1,76 @@
+/* Ajustes do painel real sobre a identidade da prévia (millin.css): mapa de verdade, diálogos e telas sem a moldura de teste. */
+body { margin: 0; background: #fff; }
+body[data-tema-mil-lin='dark'] { background: #18181c; }
+
+.wr-millin {
+  /* A faixa de ferramentas da prévia não existe no painel real. */
+  --tools: 0px;
+  min-height: 100dvh;
+  text-align: left;
+}
+.wr-millin .head { position: sticky; top: 0; z-index: 30; background: inherit; }
+.wr-millin button:disabled { opacity: 0.5; cursor: not-allowed; }
+.wr-millin .head .logo { background: none; }
+
+/* Diálogo: véu fixo com a caixa da prévia no centro (fica abaixo dos avisos de confirmação e de erro). */
+.wr-millin .wr-veu {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px;
+  background: #14131866; overflow-y: auto; overscroll-behavior: contain;
+}
+.wr-millin .wr-veu > dialog { position: relative; inset: auto; margin: auto; display: block; overflow-y: auto; max-height: min(680px, calc(100dvh - 28px)); }
+.wr-millin dialog form { display: grid; gap: 12px; }
+.wr-millin dialog .item { width: 100%; }
+.wr-millin dialog .link { margin-top: 12px; }
+
+/* Mapa real (Leaflet) dentro da moldura do mapa da prévia. */
+.wr-millin .workspace { min-height: max(525px, calc(100dvh - var(--head) - var(--title) - var(--gap) - 8px)); }
+.wr-millin .atlas { position: relative; overflow: hidden; border-radius: var(--round); background: var(--soft); }
+.wr-millin .atlas .mapaReal { position: absolute; inset: 0; z-index: 0; font: inherit; background: var(--soft); }
+.wr-millin .atlas :is(.finder, .control, .legend) { z-index: 2; }
+.wr-millin .atlas .mapaAviso {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; margin: 0; padding: 10px 16px;
+  background: var(--dark); color: #fff; border-radius: 10px; font-weight: 550; pointer-events: none; width: max-content; max-width: 86%; text-align: center;
+}
+.wr-millin .leaflet-control-attribution { font-size: 10px; background: #fffc; }
+.wr-millin[data-theme='dark'] .atlas .leaflet-tile-pane { filter: brightness(0.62) invert(1) contrast(0.9) hue-rotate(190deg) saturate(0.5); }
+.wr-millin .town b { gap: 5px; color: var(--muted); }
+.wr-millin .town b.aoVivo { color: var(--green); }
+
+.wr-marcador { background: none !important; border: 0 !important; }
+.wr-moto {
+  position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+  color: #fff; border: 3px solid #fff; box-shadow: 0 2px 8px #17172340; font: 600 13px/1 Archivo, 'Segoe UI', sans-serif;
+}
+.wr-moto--livre { background: #087351; }
+.wr-moto--corrida { background: #b13732; }
+.wr-moto--atual { background: #0e0e10; box-shadow: 0 0 0 3px #8c0bcd, 0 0 14px #8c0bcd66; }
+.wr-moto b {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  background: #0e0e10; color: #fff; padding: 6px 10px; border-radius: 7px; font-weight: 650;
+}
+.wr-moto i { position: absolute; inset: -9px; border-radius: 50%; border: 3px solid #8c0bcd; animation: wr-pede 1.4s ease-out infinite; }
+@keyframes wr-pede { from { transform: scale(0.82); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wr-moto i { animation: none; } }
+
+/* Rádio: volume do bipe e erro dentro do canal. */
+.wr-millin .transmit .bipeVolume { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-block: 4px 8px; }
+.wr-millin .transmit .bipeVolume select { min-height: 34px; padding: 4px 8px; font-size: 13px; }
+.wr-millin .transmit small.red { color: var(--red); font-weight: 600; }
+.wr-millin .queueRow strong .status { margin-left: 6px; vertical-align: 2px; }
+
+/* Barras de horários de pico com dados reais: o destaque vai para a faixa de maior movimento, onde ela estiver. */
+.wr-millin .bars.reais > div:nth-child(6) i { background: #c4c4ca; }
+.wr-millin[data-theme='dark'] .bars.reais > div:nth-child(6) i { background: #55555f; }
+.wr-millin .bars.reais > div.pico i, .wr-millin[data-theme='dark'] .bars.reais > div.pico i { background: var(--purple); }
+
+/* Frota e Controle: ações e formulários que só existem no produto real. */
+.wr-millin .drivers td:last-child { white-space: nowrap; }
+.wr-millin .drivers tr.suspenso td:first-child b { color: var(--muted); }
+.wr-millin .formGrade { display: grid; gap: 12px; }
+.wr-millin .dica { display: block; margin-top: -4px; }
+.wr-millin .perigoso { color: var(--red); border-color: var(--red); }
+.wr-millin .orgrow .acoes { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.wr-millin .costgrid .fine p + p { margin-top: 10px; }
+.wr-millin .login .entradas { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.wr-millin .login [role='alert'] { color: var(--red); font-weight: 600; }
+.wr-millin .sTag.legado { background: var(--soft); color: var(--muted); }
