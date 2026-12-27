@@ -1,7 +1,7 @@
-/* Identidade visual MIL-LIN · WR Sistemas (Archivo, grafite #141416, roxo WR #8C0BCD, cantos assimétricos).
-   Origem: prévia aprovada (estilos.css). Tudo vale dentro de .wr-millin; o tema escuro usa data-theme="dark" no mesmo
-   elemento. As regras aninhadas são achatadas na compilação (tailwindcss/nesting). Ajustes do painel real ficam em
-   painel.css, para este arquivo continuar igual à referência. */
+/* Identidade visual MIL-LIN · WR Sistemas (Archivo, grafite #141416, preto e branco, cantos assimétricos).
+   Origem: prévia 2 aprovada (estilos.css). Tudo vale dentro de .wr-millin. O tema é sempre claro e a cor fica só em
+   estado (verde, vermelho, aviso). As regras aninhadas são achatadas na compilação (tailwindcss/nesting). Ajustes do
+   painel real ficam em painel.css, para este arquivo continuar igual à referência. */
 @font-face {
   font-family: Archivo;
   src: url(./Archivo.woff2) format("woff2");
@@ -17,11 +17,11 @@
     --line: #e3e3e6;
     --soft: #f4f4f5;
     --paper: #fdfcf8;
-    --purple: #8c0bcd;
     --green: #087351;
     --red: #b13732;
+    --alert: #d92d20;
     --shadow: 0 2px 8px #17172315, 0 1px 2px #1111;
-    --glow: 0 0 14px #8c0bcd40;
+    --glow: none;
     --tools: 48px;
     --head: 72px;
     --title: 112px;
@@ -67,13 +67,13 @@
     opacity: 0.76;
   }
   :focus-visible {
-    outline: 3px solid var(--purple);
+    outline: 3px solid var(--ink);
     outline-offset: 2px;
   }
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
-    outline: 2px solid var(--purple);
+    outline: 2px solid var(--ink);
     outline-offset: 0;
   }
   svg {
@@ -167,7 +167,7 @@
     overflow-wrap: anywhere;
   }
   ::selection {
-    background: #f1dbff;
+    background: #d6d6dc;
   }
   .between,
   .tools,
@@ -254,7 +254,7 @@
   .black:hover,
   .wrbtn.black:hover {
     background: #28262c;
-    box-shadow: 0 0 16px #8c0bcd61;
+    box-shadow: none;
   }
   .icon {
     width: 42px;
@@ -444,7 +444,7 @@
     top: 7px;
     right: 9px;
     border-radius: 50%;
-    background: var(--purple);
+    background: var(--alert);
     border: 2px solid white;
   }
   .title {
@@ -564,8 +564,8 @@
     width: 48px;
     height: 48px;
     box-shadow:
-      0 0 0 6px #8714c125,
-      0 0 0 1px #9416c4,
+      0 0 0 6px #14141622,
+      0 0 0 1px #141416,
       0 3px 8px #0003;
   }
   .rider.current {
@@ -604,7 +604,7 @@
     border-radius: 50%;
     width: 19px;
     height: 19px;
-    border: 5px solid var(--purple);
+    border: 5px solid var(--ink);
     box-shadow:
       0 0 0 3px white,
       0 1px 7px #2020245c;
@@ -795,7 +795,7 @@
     height: 14px;
     bottom: 15px;
     background: white;
-    border: 4px solid var(--purple);
+    border: 4px solid var(--ink);
     border-radius: 50%;
     box-shadow: 0 0 0 4px white;
     box-sizing: border-box;
@@ -837,7 +837,7 @@
     white-space: nowrap;
   }
   .activeRide {
-    background: #f6eefb;
+    background: #f1f1f3;
     min-height: 44px;
     justify-content: space-between;
     border-radius: 8px;
@@ -1085,8 +1085,8 @@
     width: 36px;
     border-width: 2px;
     box-shadow:
-      0 0 0 4px #8714c129,
-      0 0 0 1px #9416c4,
+      0 0 0 4px #14141626,
+      0 0 0 1px #141416,
       0 3px 8px #0002;
   }
   .routeMap .punto {
@@ -1142,7 +1142,7 @@
     transform: rotate(-90deg);
     width: 100%;
     height: 100%;
-    stroke: #e8e6ec;
+    stroke: #e3e3e6;
     stroke-width: 4;
     fill: none;
   }
@@ -1155,7 +1155,7 @@
     bottom: 12px;
   }
   #arc {
-    stroke: var(--purple);
+    stroke: var(--ink);
     stroke-linecap: round;
   }
   .pass {
@@ -1297,7 +1297,7 @@
   .rings span:nth-child(4) {
     width: 38%;
     height: 38%;
-    border-color: #cc8af4;
+    border-color: #fff;
   }
   .rings > b,
   .rings button {
@@ -1305,7 +1305,7 @@
     height: 84px;
     display: grid;
     place-items: center;
-    box-shadow: 0 0 30px #9c2ae4ac;
+    box-shadow: none;
     border-radius: 50%;
     background: white;
     color: var(--ink);
@@ -1611,8 +1611,8 @@
     color: #7e4b00;
   }
   .s2 {
-    background: #eeeafa;
-    color: #593597;
+    background: #ececef;
+    color: #3d3d45;
   }
   .shortway {
     display: grid;
@@ -1730,7 +1730,7 @@
     background: #29292c;
   }
   .bars > div:nth-child(6) i {
-    background: var(--purple);
+    background: var(--ink);
   }
   dialog {
     border: 0;
@@ -2624,23 +2624,6 @@
     overflow: clip;
     max-width: 100%;
   }
-  &[data-theme="dark"] {
-    color-scheme: dark;
-    --wr-panel: #18181c;
-    --wr-wrbtn-text: #141417;
-    --ink: #f8f8f9;
-    --muted: #bebec8;
-    --line: #39393f;
-    --soft: #27272d;
-    --dark: #f5f5f8;
-    --paper: #16161b;
-    --green: #50dcad;
-    --red: #ff9391;
-    --wr-edge: #53535d;
-    --wr-shadow: #0003;
-    border-color: #45454e;
-    background: var(--wr-panel);
-  }
   h1,
   h2,
   h3,
@@ -2797,64 +2780,6 @@
   .catalogList .on,
   .audiorow button {
     color: var(--wr-wrbtn-text);
-  }
-  &[data-theme="dark"] :is(.black, .wr-wrbtn.black):hover {
-    background: #d4d3dd;
-  }
-  &[data-theme="dark"] :is(input, textarea, select) {
-    background: #242429;
-    color: var(--ink);
-    border-color: #555561;
-  }
-  &[data-theme="dark"] :is(input, textarea)::placeholder {
-    color: #bcbcc8;
-  }
-  &[data-theme="dark"]
-    :is(.finder, .control, .legend, #matches, .split .on, dialog, .bubble:not(.mine)) {
-    background: #26262e;
-    color: var(--ink);
-  }
-  &[data-theme="dark"] .finder input {
-    background: transparent;
-  }
-  &[data-theme="dark"] .split {
-    background: #303037;
-  }
-  &[data-theme="dark"] .catalogList button:not(.on):hover {
-    background: #393940;
-  }
-  &[data-theme="dark"] :is(.free svg, .ongoing svg) {
-    color: inherit;
-  }
-  &[data-theme="dark"] :is(.scene, .routeMap) .gridmap {
-    filter: invert(0.9) hue-rotate(172deg);
-  }
-  &[data-theme="dark"] :is(.here, .rider.current span, .flag, .signal, .rider b) {
-    background: #101014;
-    color: white;
-  }
-  &[data-theme="dark"] .rider b:after {
-    border-top-color: #101014;
-  }
-  &[data-theme="dark"] .rings :is(button, b),
-  &[data-theme="dark"] .busy,
-  &[data-theme="dark"] .activeRide {
-    color: #18181c;
-  }
-  &[data-theme="dark"] :is(.atlas, .routeMap) {
-    background: #222229;
-  }
-  &[data-theme="dark"] .price .split button {
-    color: var(--ink);
-  }
-  &[data-theme="dark"] :is(.addr .input:before, .shortway span:before) {
-    box-shadow: 0 0 0 2px var(--wr-panel);
-  }
-  &[data-theme="dark"] .bars i {
-    background: #dddde2;
-  }
-  &[data-theme="dark"] .bars > div:nth-child(6) i {
-    background: #c271ff;
   }
   dialog {
     max-height: 95%;
@@ -3197,12 +3122,7 @@
 
   & {
     --blue-status: #1559af;
-    --purpleSoft: #f7edfd;
     --corner: 18px 18px 18px 6px;
-  }
-  &[data-theme="dark"] {
-    --blue-status: #85bfff;
-    --purpleSoft: #362642;
   }
   .tools {
     padding-right: 94px;
@@ -3240,7 +3160,7 @@
   }
   .monthly button {
     font-weight: 600;
-    color: var(--purple);
+    color: var(--ink);
     margin: 0;
   }
   .planLabel {
@@ -3286,7 +3206,7 @@
     color: #e4e4eb;
   }
   .ticket #arc {
-    stroke: #cd84f5;
+    stroke: #fff;
   }
   .ticket .dial > svg {
     stroke: #444;
@@ -3361,7 +3281,7 @@
     flex: 1;
   }
   .wave i.played {
-    background: var(--purple);
+    background: var(--ink);
   }
   .playBtn,
   .playBtn:hover {
@@ -3399,10 +3319,6 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    box-shadow:
-      0 0 0 1px #ac5dcd,
-      0 0 0 17px #ffffff0c,
-      0 0 30px #8c0bcd7a;
   }
   .standby .wrbtn {
     width: 100%;
@@ -3454,11 +3370,11 @@
     font-size: 16px;
   }
   .recordBtn svg {
-    color: var(--purple);
+    color: var(--ink);
   }
   .soundPanel {
     padding: 14px;
-    background: var(--purpleSoft);
+    background: var(--soft);
     border-radius: var(--corner);
     display: grid;
     justify-items: center;
@@ -3505,7 +3421,7 @@
     flex-wrap: wrap;
   }
   .botbanner {
-    background: var(--purpleSoft);
+    background: var(--soft);
     border-radius: var(--corner);
     padding: 11px 16px;
     margin-bottom: 16px;
@@ -3623,7 +3539,7 @@
     font-stretch: 88%;
   }
   .bill p {
-    color: #d1ced8;
+    color: #d2d2d8;
     margin-bottom: 20px;
   }
   .bill .between {
@@ -3637,10 +3553,6 @@
   }
   .bill .between b {
     white-space: nowrap;
-  }
-  &[data-theme="dark"] .recordBtn svg,
-  &[data-theme="dark"] .monthly button {
-    color: #e1afff;
   }
   .catalogList button {
     padding-block: 8px;
@@ -3931,8 +3843,8 @@
     gap: 10px;
     border-radius: 14px 14px 14px 5px;
     text-align: left;
-    color: var(--purple);
-    background: var(--purpleSoft);
+    color: var(--ink);
+    background: var(--soft);
     padding: 11px 14px;
   }
   .waitingReturn b {
@@ -3954,7 +3866,7 @@
   }
   #listener:not([hidden]) {
     text-align: center;
-    background: var(--purpleSoft);
+    background: var(--soft);
     color: var(--ink);
     padding: 8px 10px;
     font-size: 14px;
@@ -3970,7 +3882,7 @@
   }
   .radioQueue.pending,
   .returnBtn {
-    background: var(--purpleSoft);
+    background: var(--soft);
     color: var(--ink);
   }
   #countRadio {
@@ -3983,7 +3895,7 @@
     background: var(--wr-panel);
   }
   .pending #countRadio {
-    background: #8c0bcd;
+    background: var(--alert);
     color: white;
   }
   .returnBtn {
@@ -4006,7 +3918,7 @@
     justify-items: center;
     padding: 22px 0;
     border-radius: var(--corner);
-    background: var(--purpleSoft);
+    background: var(--soft);
   }
   .callcard svg {
     color: var(--green);
@@ -4018,12 +3930,6 @@
   }
   #statusLine {
     font-size: 13px;
-  }
-  &[data-theme="dark"] .standby .radiolink {
-    color: #fff;
-  }
-  &[data-theme="dark"] .waitingReturn svg {
-    color: #dc9fff;
   }
   @media (max-width: 1080px) {
     .queueLabel {
@@ -4108,5 +4014,260 @@
     .head .brand {
       font-size: 17px;
     }
+  }
+
+  /* ── Prévia 2 ── padrão WR em preto e branco, sem tema escuro. Cor só em estado: verde, vermelho e a bolinha de aviso. */
+  .monthly button {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Radar do início, como o do app antigo (três ondas saindo do centro), agora em branco sobre a faixa preta. */
+  .orbit {
+    position: relative;
+    overflow: hidden;
+  }
+  .orbit .scope {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 330px;
+    height: 330px;
+    margin: -165px 0 0 -165px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+  .scope:before,
+  .scope:after,
+  .scope .pulse {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .scope:before {
+    inset: 0;
+    border: 1.5px solid #ffffff47;
+  }
+  .scope:after {
+    inset: 19%;
+    border: 1.5px solid #ffffff47;
+  }
+  .scope .pulse {
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    animation: wr-sonar 2.4s linear infinite;
+  }
+  .scope .pulse:nth-child(2) {
+    animation-delay: -0.8s;
+  }
+  .scope .pulse:nth-child(3) {
+    animation-delay: -1.6s;
+  }
+  .scope b {
+    position: relative;
+    z-index: 1;
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #fff;
+    color: #0e0e10;
+    box-shadow: 0 4px 22px #ffffff73;
+  }
+  .orbit.paused .pulse {
+    display: none;
+  }
+  .orbit.paused .scope:before,
+  .orbit.paused .scope:after {
+    border-color: #ffffff24;
+  }
+  .orbit.paused .scope b {
+    background: #2b2b31;
+    color: #fff;
+    box-shadow: none;
+  }
+  /* O radar é a informação da tela: continua pulsando, mais devagar, quando o aparelho pede menos movimento. */
+  @media (prefers-reduced-motion: reduce) {
+    .orbit .scope .pulse {
+      animation: wr-sonar 4.8s linear infinite !important;
+    }
+    .orbit .scope .pulse:nth-child(2) {
+      animation-delay: -1.6s !important;
+    }
+    .orbit .scope .pulse:nth-child(3) {
+      animation-delay: -3.2s !important;
+    }
+  }
+
+  /* Aviso não lido: bolinha vermelha no sino. */
+  .bellwrap {
+    position: relative;
+    display: grid;
+  }
+  .bellwrap .dot {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--alert);
+    border: 2px solid var(--paper);
+  }
+
+  /* Rádio para todos: faixa dentro do celular enquanto a agência fala. */
+  #listener:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    background: var(--dark);
+    color: #fff;
+    font-weight: 600;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+  .eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+  }
+  .eq i {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: #fff;
+    transform-origin: bottom;
+    animation: wr-eq 0.9s ease-in-out infinite;
+  }
+  .eq i:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  .eq i:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+  .radioQueue.pending {
+    background: var(--soft);
+  }
+
+  /* Fila de corridas do motorista: na agência (painel da moto e Operação) e no cartão da corrida do app. */
+  .dispatch .running {
+    padding-block: 18px 16px;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .queueBox {
+    display: grid;
+    gap: 8px;
+    padding: 14px;
+    border-radius: var(--corner);
+    background: var(--soft);
+  }
+  .queueBox h3 {
+    font-size: 17px;
+  }
+  .queueCount {
+    display: grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding-inline: 7px;
+    border-radius: 30px;
+    font-size: 13px;
+    background: var(--dark);
+    color: #fff;
+  }
+  .queueItem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 4px 7px 10px;
+    border-radius: 10px;
+    background: var(--wr-panel);
+  }
+  .queueItem .pos {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid #adadb4;
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .queueItem > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .queueItem b,
+  .queueItem small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .queueItem b {
+    font-size: 14px;
+  }
+  .queueItem .icon {
+    width: 34px;
+    height: 34px;
+    color: var(--red);
+  }
+  .sTag.sFila,
+  .trips .sFila {
+    background: #ececef;
+    color: #3d3d45;
+  }
+  .queueChip {
+    margin-left: auto;
+    padding: 3px 10px;
+    border: 1px solid #ffffff73;
+    border-radius: 30px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .iaTag + .queueChip {
+    margin-left: 8px;
+  }
+  /* Operação ganhou o contador "Na fila" na quinta posição: as cores acompanham a nova ordem. */
+  .runstats.ops > div:nth-child(5) strong {
+    color: var(--ink);
+  }
+  .runstats.ops > div:nth-child(6) strong {
+    color: var(--green);
+  }
+  .runstats.ops > div:nth-child(7) strong {
+    color: var(--red);
+  }
+}
+@keyframes wr-sonar {
+  from {
+    transform: scale(0.18);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+@keyframes wr-eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }

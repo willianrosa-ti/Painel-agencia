@@ -7,7 +7,7 @@ import { RadioContext } from '../Services/radioContext';
 import { API_BASE, tokenAgencia } from '../Services/api';
 import { Dialogo, Icone } from '../wr/ui';
 
-const vazio = { chamada: null, eu: null, conectado: false, preparando: false, erro: '', apertado: false, retornos: [] };
+const vazio = { chamada: null, eu: null, conectado: false, preparando: false, erro: '', apertado: false, retornos: [], geral: null, ouvindoGeral: null };
 // Tempo máximo de cada fala (o servidor corta no mesmo tempo).
 const LIMITE_FALA_S = 30;
 const NIVEIS_BIPE = [0, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
@@ -22,6 +22,8 @@ export default function RadioProvider({ children }) {
   const token = tokenAgencia();
   const ativo = !!token && !/^\/(login|admin)/.test(location.pathname);
   const [estado, setEstado] = useState(vazio);
+  // Rádio para todos aberto: quem escuta (ids, ou nulo para todos os online) e o texto do cabeçalho.
+  const [coletivo, setColetivo] = useState(null);
   const client = useRef(null), bipeRadio = useRef(null), somPedido = useRef(null), convite = useRef(null), fila = useRef([]), filaPronta = useRef(false);
 
   useEffect(() => {
@@ -82,15 +84,23 @@ export default function RadioProvider({ children }) {
       }
       filaPronta.current = true;
     });
-    const soltar = () => c.release();
-    const visibilidade = () => { c.release(); if (!document.hidden) c.atenderPendente(); };
+    const soltar = () => { c.release(); c.releaseGeral(); };
+    const visibilidade = () => { c.release(); c.releaseGeral(); if (!document.hidden) c.atenderPendente(); };
     window.addEventListener('blur', soltar); document.addEventListener('visibilitychange', visibilidade);
-    return () => { window.removeEventListener('blur', soltar); document.removeEventListener('visibilitychange', visibilidade); client.current = null; fila.current = []; c.dispose(); setEstado(vazio); };
+    return () => { window.removeEventListener('blur', soltar); document.removeEventListener('visibilitychange', visibilidade); client.current = null; fila.current = []; c.dispose(); setEstado(vazio); setColetivo(null); };
   }, [ativo, token]);
 
   const chamar = useCallback((perfil, id) => client.current?.call(perfil, id), []);
   const alertar = useCallback(async (perfil, id) => { if (!client.current) throw new Error('Rádio indisponível.'); return client.current.alertarAvulso(perfil, id); }, []);
   const dispensarRetorno = useCallback(async (id) => { if (!client.current) throw new Error('Rádio indisponível.'); return client.current.dispensarRetorno(id); }, []);
+  // O rádio individual e o rádio para todos não ficam abertos juntos.
+  const falarComTodos = useCallback((ids, rotulo) => {
+    const c = client.current;
+    if (!c || c.state.chamada || c.state.preparando) return;
+    c.emit({ erro: '' });
+    setColetivo({ ids: ids?.length ? ids : null, rotulo });
+  }, []);
+  const fecharColetivo = useCallback(() => { setColetivo(null); const c = client.current; if (c) { c.emit({ erro: '' }); c.fecharGeral(); } }, []);
   // A fila some sozinha depois da validade, mesmo sem novo aviso do servidor.
   const [, repintar] = useState(0);
   useEffect(() => {
@@ -99,17 +109,22 @@ export default function RadioProvider({ children }) {
     return () => clearInterval(relogio);
   }, [estado.retornos.length]);
   const retornos = retornosValidos(estado.retornos);
-  const valor = useMemo(() => ({ chamar, alertar, dispensarRetorno, estado, retornos }),
+  const valor = useMemo(() => ({ chamar, alertar, dispensarRetorno, falarComTodos, estado, retornos }),
     // retornos é recalculado a cada desenho; a lista do estado é a referência estável.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chamar, alertar, dispensarRetorno, estado, retornos.length]);
+    [chamar, alertar, dispensarRetorno, falarComTodos, estado, retornos.length]);
 
   const chamada = estado.chamada;
   const outro = chamada?.origem.chave === estado.eu?.chave ? chamada?.destino : chamada?.origem;
-  const aberto = ativo && (!!chamada || !!estado.erro || estado.preparando);
+  const aberto = ativo && !coletivo && (!!chamada || !!estado.erro || estado.preparando);
   return (
     <RadioContext.Provider value={valor}>
       {children}
+      {ativo && coletivo && (
+        <Dialogo titulo="Rádio" classe="channel" onFechar={fecharColetivo}>
+          <CanalColetivo estado={estado} rotulo={coletivo.rotulo} apertar={() => client.current?.pressGeral(coletivo.ids)} soltar={() => client.current?.releaseGeral()} encerrar={fecharColetivo} />
+        </Dialogo>
+      )}
       {aberto && (
         <Dialogo titulo="Rádio" classe="channel" preso={!!chamada} onFechar={() => client.current?.end()}>
           <CanalRadio estado={estado} outro={outro} apertar={() => client.current?.press()} soltar={() => client.current?.release()} encerrar={() => client.current?.end()}
@@ -125,7 +140,9 @@ export default function RadioProvider({ children }) {
 }
 
 // Botão de segurar para falar, com o anel que se fecha em 30 s e os segundos que restam (a mesma hora em que o servidor
-// corta a fala). O relógio vive aqui dentro: só o botão é redesenhado a cada passo.
+// corta a fala). O relógio vive aqui dentro: só o botão é redesenhado a cada passo. O botão é sempre o mesmo durante a
+// conversa: recriá-lo quando a vez chega soltaria o ponteiro que já está preso nele, e soltar o mouse fora do botão
+// deixaria a fala aberta.
 function BotaoFalar({ falaAte, falando, ocupado, apertar, soltar }) {
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
@@ -152,6 +169,25 @@ function BotaoFalar({ falaAte, falando, ocupado, apertar, soltar }) {
   );
 }
 
+// Rádio para todos: só a agência fala. O mesmo botão de segurar; os motoristas online escutam na hora.
+function CanalColetivo({ estado, rotulo, apertar, soltar, encerrar }) {
+  const geral = estado.geral;
+  // "Transmitindo" já no toque, sem esperar o servidor: a voz está sendo guardada.
+  const falando = !!geral?.apertado || !!geral?.falando;
+  return (
+    <div className="transmit">
+      <h3>{rotulo}</h3>
+      <small>Só a agência fala</small>
+      <BotaoFalar falaAte={geral?.falando ? geral.falaAte : null} falando={falando} ocupado={!estado.conectado} apertar={apertar} soltar={soltar} />
+      <b id="tx" aria-live="polite">{!estado.conectado ? 'Rádio sem conexão…' : falando ? 'Transmitindo…' : 'Segure para falar'}</b>
+      {estado.erro
+        ? <small id="statusLine" role="alert" className="red">{estado.erro}</small>
+        : <small id="statusLine">Transmissão coletiva · somente agência</small>}
+      <button type="button" className="wrbtn outline cursor-interaction" onClick={encerrar}>Encerrar</button>
+    </div>
+  );
+}
+
 // Canal individual: botão de segurar para falar e a situação do canal sempre em texto.
 function CanalRadio({ estado, outro, apertar, soltar, encerrar, testarBipe }) {
   const chamada = estado.chamada;
@@ -168,7 +204,7 @@ function CanalRadio({ estado, outro, apertar, soltar, encerrar, testarBipe }) {
       <h3>{outro?.nome || 'Rádio'}</h3>
       <small>{ativa ? 'Canal individual' : chamada ? 'Rádio individual' : ''}</small>
       {ativa && (
-        <BotaoFalar key={chamada.falante ? chamada.falaAte : 'livre'} falaAte={chamada.falante ? chamada.falaAte : null} falando={falando} ocupado={ouvindo} apertar={apertar} soltar={soltar} />
+        <BotaoFalar falaAte={chamada.falante ? chamada.falaAte : null} falando={falando} ocupado={ouvindo} apertar={apertar} soltar={soltar} />
       )}
       <b id="tx" aria-live="polite">{situacao}</b>
       {estado.erro && <small id="statusLine" role="alert" className="red">{estado.erro}</small>}

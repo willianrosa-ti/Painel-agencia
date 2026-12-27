@@ -1,4 +1,4 @@
-import { distribuirMarcadores, htmlMarcador } from './mapaMotoristas';
+import { corridasNaFila, distribuirMarcadores, htmlMarcador } from './mapaMotoristas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as signalR from '@microsoft/signalr';
@@ -79,13 +79,15 @@ export default function Monitoramento() {
   const { chamar, alertar, retornos } = useRadio();
   const { essencial } = usePlano();
   const navegar = useNavigate();
-  const { sucesso, erro: mostrarErro, aviso } = useFeedback();
+  const { sucesso, erro: mostrarErro, aviso, confirmar } = useFeedback();
 
   const mapaContainerRef = useRef(null), mapaRef = useRef(null), marcadoresRef = useRef(new Map());
   const rotaLayerRef = useRef(null), rotaAbortRef = useRef(null), separacaoRef = useRef(null), centralizouRef = useRef(false);
   const [zoomMapa, setZoomMapa] = useState(0);
 
   const [motoristas, setMotoristas] = useState([]);
+  // Corridas que esperam o motorista terminar a atual (de todos os motoristas, da mais antiga para a mais nova).
+  const [naFila, setNaFila] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [aoVivo, setAoVivo] = useState(false);
   const [selecionadoId, setSelecionadoId] = useState(null);
@@ -125,6 +127,11 @@ export default function Monitoramento() {
       setCidade(dados.agencia?.cidadeBase ? `${dados.agencia.cidadeBase}, ${dados.agencia.estadoBase || ''}`.replace(/, $/, '') : '');
     } catch { mostrarErro('Erro de conexão ao carregar o monitoramento.'); }
     finally { setCarregando(false); }
+    // A fila de cada motorista vem das corridas de hoje; se a consulta falhar, a próxima atualiza.
+    try {
+      const resposta = await apiFetch('/api/Corrida/listar-hoje');
+      if (resposta.ok) setNaFila(corridasNaFila(await resposta.json()));
+    } catch { /* sem conexão */ }
   }, [mostrarErro, navegar]);
 
   useEffect(() => {
@@ -218,7 +225,7 @@ export default function Monitoramento() {
     const camada = L.featureGroup().addTo(mapa), controlador = new AbortController();
     rotaLayerRef.current = camada; rotaAbortRef.current = controlador;
     const marcar = (ponto, cor, titulo) => L.circleMarker(ponto, { radius: 7, color: '#ffffff', weight: 3, fillColor: cor, fillOpacity: 1 }).bindTooltip(titulo, { direction: 'top' }).addTo(camada);
-    marcar(pontoBusca, '#8c0bcd', 'Embarque'); marcar(pontoDestino, '#141416', 'Destino');
+    marcar(pontoBusca, '#141416', 'Embarque'); marcar(pontoDestino, '#141416', 'Destino');
     const emBusca = selecionado.etapaCorrida !== 'Destino';
     const desenhar = async (origem, destino, estilo) => {
       let pontos, aproximada = false;
@@ -229,7 +236,7 @@ export default function Monitoramento() {
         .bindTooltip(aproximada ? 'Rota aproximada: serviço de rotas indisponível' : estilo.titulo).addTo(camada);
     };
     if (emBusca && pontoMoto) desenhar(pontoMoto, pontoBusca, { color: '#141416', dashArray: '2 10', titulo: 'Até o embarque' });
-    desenhar(!emBusca && pontoMoto ? pontoMoto : pontoBusca, pontoDestino, { color: '#8c0bcd', titulo: 'Trajeto ao destino' });
+    desenhar(!emBusca && pontoMoto ? pontoMoto : pontoBusca, pontoDestino, { color: '#141416', titulo: 'Trajeto ao destino' });
     return () => { controlador.abort(); if (rotaLayerRef.current === camada) { camada.removeFrom(mapa); rotaLayerRef.current = null; } };
   }, [selecionado, essencial]);
 
@@ -258,11 +265,22 @@ export default function Monitoramento() {
     catch (e) { mostrarErro(e.message || 'Não foi possível gravar o áudio.'); }
   };
 
+  const tirarDaFila = async (corrida) => {
+    const confirmou = await confirmar({ titulo: 'Tirar da fila?', mensagem: corrida.passageiro || 'Corrida por áudio', textoConfirmar: 'Tirar da fila', textoCancelar: 'Voltar', tipo: 'perigo' });
+    if (!confirmou) return;
+    try {
+      const resposta = await apiFetch(`/api/Corrida/cancelar/${corrida.id}`, { method: 'POST' });
+      if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta, 'Não foi possível tirar a corrida da fila.')); return; }
+      sucesso('Corrida tirada da fila.'); buscarMotoristas();
+    } catch { mostrarErro('Erro de conexão ao tirar a corrida da fila.'); }
+  };
+
   const despachar = async (evento) => {
     evento.preventDefault();
     if (essencial || !selecionado || enviando) return;
-    // Só para moto livre e online: nada de fila nem de duas corridas para o mesmo motorista.
-    if (selecionado.statusMapa !== 'livre' || selecionado.suspenso) { aviso('Escolha uma moto livre.'); return; }
+    // Moto livre: a corrida começa agora. Moto em corrida: entra na fila dela e começa quando a atual terminar.
+    const paraFila = selecionado.emCorrida;
+    if (selecionado.suspenso || (!paraFila && selecionado.statusMapa !== 'livre')) { aviso('Escolha uma moto online.'); return; }
     if (!porAudio && (!form.passageiro.trim() || !form.telefone.trim() || !form.embarque.trim() || !form.destino.trim())) { aviso('Confira os dados do passageiro e o trajeto.'); return; }
     if (!Number.isFinite(valor) || valor <= 0) { aviso('Confira o valor da corrida.'); return; }
     if (porAudio && !gravacao) { aviso('Grave o endereço antes de despachar.'); return; }
@@ -274,7 +292,7 @@ export default function Monitoramento() {
         ? { audioId: audio.id, nomePassageiro: form.passageiro.trim() || null, valorDaCorrida: valor, motoristaExclusivoId: Number(selecionado.id) }
         : { telefonePassageiro: form.telefone.trim(), nomePassageiro: form.passageiro.trim(), enderecoBusca: form.embarque.trim(), enderecoDestino: form.destino.trim(), valorDaCorrida: valor, motoristaExclusivoId: Number(selecionado.id) }) });
       if (!resposta.ok) { mostrarErro(await mensagemDeErro(resposta, 'Não foi possível despachar a corrida.')); return; }
-      sucesso(`${porAudio ? 'Áudio' : 'Texto'} • ${moeda(valor)}`, `Corrida direcionada para ${selecionado.nome}`);
+      sucesso(`${porAudio ? 'Áudio' : 'Texto'} • ${moeda(valor)}`, paraFila ? `Corrida na fila de ${selecionado.nome}` : `Corrida direcionada para ${selecionado.nome}`);
       setForm(FORMULARIO_VAZIO); setGravacao(null); setValorEscolhido(12); setValorOutro('');
       buscarMotoristas();
     } catch (e) { mostrarErro(porAudio && e?.message ? e.message : 'Erro de conexão ao despachar a corrida.'); }
@@ -299,6 +317,7 @@ export default function Monitoramento() {
   const termo = busca.trim().toLowerCase();
   const encontrados = termo ? motoristas.filter((m) => m.statusMapa !== 'offline' && `${m.nome} ${m.placaMoto}`.toLowerCase().includes(termo)) : [];
   const online = selecionado ? selecionado.statusMapa !== 'offline' : false;
+  const filaDoSelecionado = selecionado ? naFila.filter((c) => String(c.motoristaExclusivoId) === String(selecionado.id)) : [];
   const abrirAlerta = () => { if (!online) { aviso('Motorista offline.'); return; } setTextoAlerta(ALERTA_PADRAO); setDialogo('alerta'); };
   const abrirRadio = () => { setDialogo(null); chamar('Motorista', selecionado.id); };
 
@@ -352,7 +371,7 @@ export default function Monitoramento() {
               <>
                 <div className="between who">
                   <div>
-                    <div className="name"><h2>{selecionado.nome}</h2><Disponibilidade online={online} emCorrida={selecionado.emCorrida} suspenso={selecionado.suspenso} /></div>
+                    <div className="name"><h2>{selecionado.nome}</h2><Disponibilidade online={online} emCorrida={selecionado.emCorrida} suspenso={selecionado.suspenso} />{filaDoSelecionado.length > 0 && <span className="sTag sFila">+{filaDoSelecionado.length} na fila</span>}</div>
                     <button type="button" className="link cursor-interaction" onClick={() => setDialogo('dados')}>{selecionado.placaMoto || 'Sem placa'}<span>Ver dados</span></button>
                   </div>
                   <div className="floats">
@@ -373,20 +392,37 @@ export default function Monitoramento() {
                     <p>{[selecionado.nome, selecionado.telefone].filter(Boolean).join(' • ')}</p>
                     <button type="button" className="wrbtn black cursor-interaction" disabled={!online} onClick={abrirRadio}>Abrir rádio</button>
                   </div>
-                ) : selecionado.emCorrida ? (
-                  <div className="running">
-                    <h2>Em andamento</h2>
-                    <h3>{selecionado.etapaCorrida === 'Destino' ? 'A caminho do destino' : 'Buscando o passageiro'}</h3>
-                    {selecionado.corridaAtivaAudioId
-                      ? <AudioCorrida key={selecionado.corridaAtivaAudioId} audioId={selecionado.corridaAtivaAudioId} rotulo="Endereço no áudio" />
-                      : <div className="shortway"><span>{selecionado.corridaAtivaBusca || 'Embarque não informado'}</span><span>{selecionado.corridaAtivaDestino || 'Destino não informado'}</span></div>}
-                    <p>Escolha uma moto livre para outro despacho.</p>
-                    <button type="button" className="wrbtn cursor-interaction" onClick={escolherLivre}>Ver moto livre</button>
-                  </div>
-                ) : !online || selecionado.suspenso ? <Vazio>Selecione uma moto online.</Vazio> : (
+                ) : !selecionado.emCorrida && (!online || selecionado.suspenso) ? <Vazio>Selecione uma moto online.</Vazio> : (
+                  <>
+                  {selecionado.emCorrida && (
+                    <>
+                      <div className="running">
+                        <h2>Em andamento</h2>
+                        <h3>{selecionado.etapaCorrida === 'Destino' ? 'A caminho do destino' : 'Buscando o passageiro'}</h3>
+                        {selecionado.corridaAtivaAudioId
+                          ? <AudioCorrida key={selecionado.corridaAtivaAudioId} audioId={selecionado.corridaAtivaAudioId} rotulo="Endereço no áudio" />
+                          : <div className="shortway"><span>{selecionado.corridaAtivaBusca || 'Embarque não informado'}</span><span>{selecionado.corridaAtivaDestino || 'Destino não informado'}</span></div>}
+                        <button type="button" className="wrbtn cursor-interaction" onClick={escolherLivre}>Ver moto livre</button>
+                      </div>
+                      {/* Fila do motorista: o que a agência deixou para depois da corrida atual, na ordem em que vai sair. */}
+                      <div className="queueBox">
+                        <div className="between"><h3>Fila do motorista</h3><b className="queueCount">{filaDoSelecionado.length}</b></div>
+                        {filaDoSelecionado.length === 0 ? <small>Nenhuma corrida na fila. A próxima que você despachar começa quando esta terminar.</small> : filaDoSelecionado.map((c, i) => (
+                          <div className="queueItem" key={c.id}>
+                            <span className="pos">{i + 1}</span>
+                            <div>
+                              <b>{c.passageiro || (c.audioId ? 'Corrida por áudio' : 'Passageiro')} • {moeda(c.valor)}</b>
+                              <small>{c.audioId ? 'Endereço no áudio' : `${c.busca} → ${c.destino}`}</small>
+                            </div>
+                            <BotaoIcone icone="close" rotulo={`Tirar da fila a corrida de ${c.passageiro || 'áudio'}`} onClick={() => tirarDaFila(c)} />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
                   <form id="sendRide" onSubmit={despachar}>
                     <div className="between rowtitle">
-                      <h2>Nova corrida</h2>
+                      <h2>{selecionado.emCorrida ? 'Próxima corrida' : 'Nova corrida'}</h2>
                       <Segmentos rotulo="Como enviar a corrida" valor={porAudio ? 'audio' : 'texto'} onChange={(v) => setPorAudio(v === 'audio')}
                         opcoes={[['audio', <><Icone nome="mic" tam={15} />Áudio</>], ['texto', <><Icone nome="edit" tam={15} />Texto</>]]} />
                     </div>
@@ -422,10 +458,11 @@ export default function Monitoramento() {
                       {valorEscolhido === 'outro' && <Campo rotulo="Valor em reais" name="v" inputMode="decimal" required maxLength={8} placeholder="0,00" value={valorOutro} onChange={(e) => setValorOutro(e.target.value.replace(/[^\d,.]/g, ''))} />}
                     </div>
                     <button className="wrbtn black submit cursor-interaction" type="submit" disabled={enviando || gravando}>
-                      <Icone nome="send" tam={18} /><span>{enviando ? 'Despachando…' : porAudio ? 'Despachar áudio' : 'Despachar texto'}</span>
+                      <Icone nome={selecionado.emCorrida ? 'plus' : 'send'} tam={18} /><span>{enviando ? (selecionado.emCorrida ? 'Colocando na fila…' : 'Despachando…') : selecionado.emCorrida ? 'Colocar na fila' : porAudio ? 'Despachar áudio' : 'Despachar texto'}</span>
                       <strong id="fare">{Number.isFinite(valor) && valor > 0 ? moeda(valor) : '—'}</strong>
                     </button>
                   </form>
+                  </>
                 )}
               </>
             )}

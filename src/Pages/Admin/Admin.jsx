@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { useFeedback } from '../../Components/Feedback/useFeedback';
 import { API_BASE } from '../../Services/api';
 import { PLANOS, planoDoCadastro } from '../../Services/plano';
-import { useTema } from '../../wr/temaContext';
 import { BotaoIcone, Campo, Dialogo, Icone, Item, Marca, Segmentos, Vazio } from '../../wr/ui';
 import { moeda } from '../../wr/formatos';
 import { CAMPOS_CUSTO, CUSTOS_PADRAO, calcularCustos } from './custosPro';
@@ -296,14 +295,12 @@ function CustosPro() {
 }
 
 function Ajustes({ apiStatus, temSalva, sincronizado, apagar, sair }) {
-  const { escuro, alternar } = useTema();
   return (
     <>
       <h1>Configurações</h1>
       <div className="between rank"><span>Servidor</span><b>{API_BASE.replace(/^https?:\/\//, '')}</b></div>
       <div className="between rank"><span>Conexão</span><b>{apiStatus === 'online' ? 'Online' : apiStatus === 'offline' ? 'Sem resposta' : 'Verificando'}{sincronizado ? ` • ${new Date(sincronizado).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</b></div>
       <div className="between rank"><span>Chave administrativa</span><b>{temSalva ? 'Salva neste computador' : 'Só nesta sessão'}</b></div>
-      <Item icone={escuro ? 'sun' : 'moon'} onClick={alternar}>{escuro ? 'Usar tema claro' : 'Usar tema escuro'}</Item>
       <Item icone="trash" onClick={apagar}>Apagar a chave salva neste computador</Item>
       <Item icone="exit" onClick={sair}>Sair do Controle</Item>
     </>

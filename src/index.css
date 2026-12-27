@@ -52,6 +52,6 @@ body.app-agencia-ios textarea {
 /* Cor de apoio das telas antigas que ainda a usam (conversas das contas só de comunicação e aviso de atualização). */
 :root {
   --cor-agencia: #0e0e10;
-  --cor-agencia-secundaria: #8c0bcd;
+  --cor-agencia-secundaria: #141416;
   --cor-fonte-cabecalho: #ffffff;
 }

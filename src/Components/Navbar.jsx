@@ -6,7 +6,6 @@ import { useAgenciaComunicacao } from '../Services/tipoAgencia';
 import { apiFetch, encerrarSessaoLocal, mensagemDeErro, tokenAgencia } from '../Services/api';
 import { guardarPlano, usePlano } from '../Services/plano';
 import { useRadio } from '../Services/radioContext';
-import { useTema } from '../wr/temaContext';
 import { BotaoIcone, Dialogo, Disponibilidade, Icone, Item, Marca, Vazio } from '../wr/ui';
 import { dataApi, hora } from '../wr/formatos';
 
@@ -27,7 +26,6 @@ export default function Navbar({ nomeAgencia }) {
   const { erro: mostrarErro, sucesso, aviso } = useFeedback();
   const { chamar, dispensarRetorno, retornos } = useRadio();
   const { plano } = usePlano();
-  const { escuro, alternar } = useTema();
   const [aberto, setAberto] = useState(null); // 'fila' | 'suporte' | 'perfil'
   const [chamados, setChamados] = useState([]);
   const [frota, setFrota] = useState([]);
@@ -182,7 +180,6 @@ export default function Navbar({ nomeAgencia }) {
         <Dialogo titulo={nome} onFechar={() => setAberto(null)}>
           <p>{[perfil?.cidadeBase && `${perfil.cidadeBase}, ${perfil.estadoBase}`, comunicacao ? 'Somente comunicação' : `Plano ${plano.rotulo}`].filter(Boolean).join(' • ')}</p>
           <Item icone="bike" onClick={() => { setAberto(null); navegar('/motoristas'); }}>{comunicacao ? 'Membros' : 'Frota'}</Item>
-          <Item icone={escuro ? 'sun' : 'moon'} onClick={alternar}>{escuro ? 'Usar tema claro' : 'Usar tema escuro'}</Item>
           <Item icone="exit" onClick={sair}>Sair da agência</Item>
         </Dialogo>
       )}

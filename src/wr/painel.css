@@ -32,7 +32,6 @@ body[data-tema-mil-lin='dark'] { background: #18181c; }
   background: var(--dark); color: #fff; border-radius: 10px; font-weight: 550; pointer-events: none; width: max-content; max-width: 86%; text-align: center;
 }
 .wr-millin .leaflet-control-attribution { font-size: 10px; background: #fffc; }
-.wr-millin[data-theme='dark'] .atlas .leaflet-tile-pane { filter: brightness(0.62) invert(1) contrast(0.9) hue-rotate(190deg) saturate(0.5); }
 .wr-millin .town b { gap: 5px; color: var(--muted); }
 .wr-millin .town b.aoVivo { color: var(--green); }
 
@@ -43,12 +42,13 @@ body[data-tema-mil-lin='dark'] { background: #18181c; }
 }
 .wr-moto--livre { background: #087351; }
 .wr-moto--corrida { background: #b13732; }
-.wr-moto--atual { background: #0e0e10; box-shadow: 0 0 0 3px #8c0bcd, 0 0 14px #8c0bcd66; }
+.wr-moto--atual { background: #0e0e10; box-shadow: 0 0 0 6px #14141622, 0 0 0 1px #141416, 0 3px 8px #0003; }
 .wr-moto b {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap;
   background: #0e0e10; color: #fff; padding: 6px 10px; border-radius: 7px; font-weight: 650;
 }
-.wr-moto i { position: absolute; inset: -9px; border-radius: 50%; border: 3px solid #8c0bcd; animation: wr-pede 1.4s ease-out infinite; }
+/* Motorista que pediu o retorno pelo rádio: anel vermelho de aviso pulsando. */
+.wr-moto i { position: absolute; inset: -9px; border-radius: 50%; border: 3px solid #d92d20; animation: wr-pede 1.4s ease-out infinite; }
 @keyframes wr-pede { from { transform: scale(0.82); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wr-moto i { animation: none; } }
 
@@ -59,9 +59,8 @@ body[data-tema-mil-lin='dark'] { background: #18181c; }
 .wr-millin .queueRow strong .status { margin-left: 6px; vertical-align: 2px; }
 
 /* Barras de horários de pico com dados reais: o destaque vai para a faixa de maior movimento, onde ela estiver. */
-.wr-millin .bars.reais > div:nth-child(6) i { background: #c4c4ca; }
-.wr-millin[data-theme='dark'] .bars.reais > div:nth-child(6) i { background: #55555f; }
-.wr-millin .bars.reais > div.pico i, .wr-millin[data-theme='dark'] .bars.reais > div.pico i { background: var(--purple); }
+.wr-millin .bars.reais i, .wr-millin .bars.reais > div:nth-child(6) i { background: #c4c4ca; }
+.wr-millin .bars.reais > div.pico i { background: var(--ink); }
 
 /* Frota e Controle: ações e formulários que só existem no produto real. */
 .wr-millin .drivers td:last-child { white-space: nowrap; }

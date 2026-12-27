@@ -1,6 +1,5 @@
 // Componentes base da identidade MIL-LIN · WR Sistemas: mesmas classes da prévia aprovada (src/wr/millin.css).
 import { useEffect, useRef, useState } from 'react';
-import { TemaContext } from './temaContext';
 import './millin.css';
 import './painel.css';
 
@@ -41,8 +40,6 @@ const FORMAS = {
   flag: <path d="M5 22V4c5-5 9 3 15-1v11c-6 4-10-4-15 1" />,
   clock: <><circle cx="12" cy="12" r="9.5" /><path d="M12 6v6l4 2" /></>,
   wallet: <path d="M20 8V4L5 6Q3 6 3 9v9q0 2 2 2h16V9H4M21 13h-5v3h5" />,
-  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5m11-11L19 5" /></>,
-  moon: <path d="M21 14a9.4 9.4 0 1 1-11-11 8.4 8.4 0 0 0 11 11Z" />,
   trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />,
 };
 
@@ -146,17 +143,7 @@ export function Tocador({ src, rotulo, duracaoMs = 0 }) {
   );
 }
 
-// Moldura da identidade WR: tudo o que é painel fica dentro dela. O tema escuro é escolha do operador neste aparelho.
+// Moldura da identidade WR: tudo o que é painel fica dentro dela. O tema é sempre claro (padrão WR em preto e branco).
 export function Moldura({ children }) {
-  const [escuro, setEscuro] = useState(() => {
-    const salvo = localStorage.getItem('temaMilLin');
-    return salvo ? salvo === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
-  });
-  useEffect(() => { document.body.dataset.temaMilLin = escuro ? 'dark' : 'light'; }, [escuro]);
-  const alternar = () => setEscuro((atual) => { localStorage.setItem('temaMilLin', atual ? 'light' : 'dark'); return !atual; });
-  return (
-    <TemaContext.Provider value={{ escuro, alternar }}>
-      <div className="wr-millin" lang="pt-BR" data-theme={escuro ? 'dark' : 'light'}>{children}</div>
-    </TemaContext.Provider>
-  );
+  return <div className="wr-millin" lang="pt-BR">{children}</div>;
 }

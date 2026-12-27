@@ -38,11 +38,20 @@ export function distribuirMarcadores(pontos, distancia = 56) {
 }
 
 // Marcador da identidade WR: círculo com a moto (verde livre, vermelho em corrida), escuro com o nome quando é o
-// motorista selecionado e com um anel roxo pulsando quando ele pediu o retorno da agência pelo rádio.
+// motorista selecionado e com um anel vermelho pulsando quando ele pediu o retorno da agência pelo rádio.
 const MOTO = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="16.5" r="3.7"/><circle cx="19" cy="16.5" r="3.7"/><path d="M2 9h3l2 1.3h3l1.5-2.5h4L19 16.5M13.5 4h2.4l1.6 4.5h2.2M5 16.5 8 12h5.3l2.2-4.2M8 12l2.5 4.5h2.3l2-4.9"/></svg>';
 const escapar = (texto) => String(texto ?? '').replace(/[&<>"']/g, (l) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[l]);
 export function htmlMarcador({ nome, emCorrida = false, selecionado = false, pedindo = false }) {
   const classes = ['wr-moto', emCorrida ? 'wr-moto--corrida' : 'wr-moto--livre', selecionado ? 'wr-moto--atual' : '', pedindo ? 'wr-moto--pede' : ''].filter(Boolean).join(' ');
   const primeiroNome = escapar(String(nome || '').trim().split(/\s+/)[0]);
   return `<span class="${classes}">${MOTO}${selecionado && primeiroNome ? `<b>${primeiroNome}</b>` : ''}${pedindo ? '<i title="Pediu o retorno pelo rádio"></i>' : ''}</span>`;
+}
+
+// Fila dos motoristas a partir das corridas do dia: só as que esperam o motorista terminar a corrida atual
+// ("Aguardando Motorista"), da mais antiga para a mais nova, que é a ordem em que o servidor as inicia.
+export function corridasNaFila(corridas) {
+  const normal = (status) => String(status || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return (Array.isArray(corridas) ? corridas : [])
+    .filter((c) => c && normal(c.status) === 'aguardando motorista' && c.motoristaExclusivoId != null)
+    .sort((a, b) => String(a.dataHoraSolicitacao || '').localeCompare(String(b.dataHoraSolicitacao || '')) || (a.id - b.id));
 }

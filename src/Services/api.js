@@ -5,7 +5,7 @@ export const tokenAgencia = () => localStorage.getItem('tokenAgencia') || '';
 
 export function encerrarSessaoLocal() {
   // A chave do Controle e o tema do aparelho não pertencem à sessão da agência.
-  const manter = ['milLinAdminKey', 'temaMilLin', 'volumeBipeRadio'].map((chave) => [chave, localStorage.getItem(chave)]);
+  const manter = ['milLinAdminKey', 'volumeBipeRadio'].map((chave) => [chave, localStorage.getItem(chave)]);
   localStorage.clear();
   manter.forEach(([chave, valor]) => { if (valor !== null) localStorage.setItem(chave, valor); });
 }

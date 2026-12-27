@@ -10,12 +10,12 @@ import { BotaoIcone, Icone, Vazio } from '../../wr/ui';
 import { moeda } from '../../wr/formatos';
 
 const POR_PAGINA = 8;
-// Uma corrida despachada entra em andamento e termina concluída ou cancelada. Registros antigos (pendentes ou na fila de
-// um motorista) continuam aparecendo com o status que têm, sem virar outra coisa.
-const FILTROS = ['Todas', 'Em andamento', 'Concluída', 'Cancelada'];
+// Uma corrida despachada entra em andamento (ou na fila do motorista, se ele já estiver em outra) e termina concluída
+// ou cancelada. Registros antigos (pendentes) continuam aparecendo com o status que têm, sem virar outra coisa.
+const FILTROS = ['Todas', 'Em andamento', 'Na fila', 'Concluída', 'Cancelada'];
 const normal = (status) => String(status || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const rotuloStatus = (status) => ({ 'em andamento': 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada', 'aguardando motorista': 'Na fila', pendente: 'Pendente' })[normal(status)] || status || '—';
-const classeStatus = (status) => ({ 'em andamento': 's1', concluida: 's2', cancelada: 's3' })[normal(status)] || 'legado';
+const classeStatus = (status) => ({ 'em andamento': 's1', 'aguardando motorista': 'sFila', concluida: 's2', cancelada: 's3' })[normal(status)] || 'legado';
 const encerrada = (status) => ['concluida', 'cancelada'].includes(normal(status));
 
 function hojeParaInput() {
@@ -57,7 +57,8 @@ export default function Painel() {
 
   const cancelar = async (corrida) => {
     if (encerrada(corrida.status)) return;
-    const confirmou = await confirmar({ titulo: 'Cancelar corrida?', mensagem: corrida.passageiro || 'Corrida por áudio', textoConfirmar: 'Cancelar corrida', textoCancelar: 'Voltar', tipo: 'perigo' });
+    const daFila = normal(corrida.status) === 'aguardando motorista';
+    const confirmou = await confirmar({ titulo: daFila ? 'Tirar da fila?' : 'Cancelar corrida?', mensagem: corrida.passageiro || 'Corrida por áudio', textoConfirmar: daFila ? 'Tirar da fila' : 'Cancelar corrida', textoCancelar: 'Voltar', tipo: 'perigo' });
     if (!confirmou) return;
     setCancelando(corrida.id);
     try {
@@ -74,6 +75,7 @@ export default function Painel() {
     ['Frota', resumo?.totalMotoristas ?? frota.length],
     ['Corridas', corridas.length],
     ['Em andamento', conta('em andamento')],
+    ['Na fila', conta('aguardando motorista')],
     ['Concluídas', conta('concluida')],
     ['Canceladas', conta('cancelada')],
   ];
@@ -90,7 +92,7 @@ export default function Painel() {
           <h1>Operação</h1>
           <label className="date">Data das corridas<input type="date" aria-label="Data das corridas" id="date" value={data} max={hojeParaInput()} onChange={(e) => { if (e.target.value) { setData(e.target.value); setPagina(0); } }} /></label>
         </div>
-        <div className="runstats">{indicadores.map(([texto, n]) => <div key={texto}><strong>{n}</strong>{texto}</div>)}</div>
+        <div className="runstats ops">{indicadores.map(([texto, n]) => <div key={texto}><strong>{n}</strong>{texto}</div>)}</div>
         <div className={`columns ${essencial ? 'noTrips' : ''}`}>
           {!essencial && (
             <section>
@@ -110,7 +112,7 @@ export default function Painel() {
                           <td>{moeda(c.valor)}</td>
                           <td>{c.motorista && !/^Buscando/.test(c.motorista) ? c.motorista : '—'}</td>
                           <td><span className={`sTag ${classeStatus(c.status)}`}>{rotuloStatus(c.status)}</span></td>
-                          <td>{!encerrada(c.status) && <BotaoIcone icone="close" rotulo={`Cancelar corrida de ${c.passageiro || 'áudio'}`} disabled={cancelando === c.id} onClick={() => cancelar(c)} />}</td>
+                          <td>{!encerrada(c.status) && <BotaoIcone icone="close" rotulo={`${normal(c.status) === 'aguardando motorista' ? 'Tirar da fila a corrida' : 'Cancelar corrida'} de ${c.passageiro || 'áudio'}`} disabled={cancelando === c.id} onClick={() => cancelar(c)} />}</td>
                         </tr>
                       ))}
                     </tbody>
