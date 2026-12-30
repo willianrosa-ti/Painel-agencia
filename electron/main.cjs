@@ -57,6 +57,9 @@ function createMainWindow() {
 }
 
 app.setName(APP_NAME);
+// O Windows só mostra os avisos do sistema (mensagem nova no WhatsApp) de um programa com esta identificação,
+// que é a mesma do instalador.
+if (process.platform === 'win32') app.setAppUserModelId('br.com.millin.painelagencia.desktop');
 
 app.whenReady().then(() => {
   createMainWindow();

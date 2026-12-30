@@ -41,6 +41,8 @@ const FORMAS = {
   clock: <><circle cx="12" cy="12" r="9.5" /><path d="M12 6v6l4 2" /></>,
   wallet: <path d="M20 8V4L5 6Q3 6 3 9v9q0 2 2 2h16V9H4M21 13h-5v3h5" />,
   trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />,
+  chat: <><path d="M21 11.5a9 9 0 0 1-13.1 8L2.5 21l1.4-5A9.3 9.3 0 1 1 21 11.5Z" /><path d="M8 10h8m-8 4h5" /></>,
+  ia: <path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9ZM18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9Z" />,
 };
 
 export function Icone({ nome, tam = 20 }) {

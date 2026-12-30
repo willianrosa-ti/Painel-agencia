@@ -6,6 +6,7 @@ import { useAgenciaComunicacao } from '../Services/tipoAgencia';
 import { apiFetch, encerrarSessaoLocal, mensagemDeErro, tokenAgencia } from '../Services/api';
 import { guardarPlano, usePlano } from '../Services/plano';
 import { useRadio } from '../Services/radioContext';
+import { useWhatsApp } from '../Services/whatsappContext';
 import { BotaoIcone, Dialogo, Disponibilidade, Icone, Item, Marca, Vazio } from '../wr/ui';
 import { dataApi, hora } from '../wr/formatos';
 
@@ -26,6 +27,7 @@ export default function Navbar({ nomeAgencia }) {
   const { erro: mostrarErro, sucesso, aviso } = useFeedback();
   const { chamar, dispensarRetorno, retornos } = useRadio();
   const { plano } = usePlano();
+  const { disponivel: comWhatsApp, naoLidas: novasNoWhatsApp } = useWhatsApp();
   const [aberto, setAberto] = useState(null); // 'fila' | 'suporte' | 'perfil'
   const [chamados, setChamados] = useState([]);
   const [frota, setFrota] = useState([]);
@@ -110,9 +112,10 @@ export default function Navbar({ nomeAgencia }) {
         <div className="wide">
           <button type="button" className="logo cursor-interaction" onClick={() => navegar(comunicacao ? '/motoristas' : '/monitoramento')} aria-label="Início"><Marca papel="Agência" /></button>
           <nav aria-label="Áreas do painel">
-            {(comunicacao ? [['/motoristas', 'bike', 'Membros']] : ABAS).map(([rota, icone, texto]) => (
+            {(comunicacao ? [['/motoristas', 'bike', 'Membros']] : comWhatsApp ? [...ABAS, ['/whatsapp', 'chat', 'WhatsApp']] : ABAS).map(([rota, icone, texto]) => (
               <button key={rota} type="button" className={`cursor-interaction ${pathname.startsWith(rota) ? 'on' : ''}`} aria-current={pathname.startsWith(rota) ? 'page' : undefined} onClick={() => navegar(rota)}>
                 <Icone nome={icone} tam={18} />{texto}
+                {rota === '/whatsapp' && <b id="waCount" className="tabCount" hidden={!novasNoWhatsApp} aria-label={`${novasNoWhatsApp} mensagens novas`}>{novasNoWhatsApp}</b>}
               </button>
             ))}
           </nav>

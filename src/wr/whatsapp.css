@@ -1,0 +1,786 @@
+/* Aba WhatsApp do painel da agência: layout e cores do WhatsApp (pedido da agência), copiados da Prévia 3 aprovada
+   (MIL-LIN-previa-3/agencia/estilos.css). O resto do painel continua no padrão WR em preto e branco. As regras
+   aninhadas são achatadas na compilação, como em millin.css. */
+.wr-millin {
+  .tabCount {
+    display: grid;
+    place-items: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 6px;
+    border-radius: 30px;
+    background: var(--alert);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .wapp {
+    --wa-wall: #efeae2;
+    --wa-in: #ffffff;
+    --wa-out: #d9fdd3;
+    --wa-green: #008069;
+    --wa-go: #00a884;
+    --wa-badge: #25d366;
+    --wa-ink: #111b21;
+    --wa-meta: #667781;
+    --wa-line: #e9edef;
+    --wa-bar: #f0f2f5;
+    --wa-tick: #53bdeb;
+    padding-bottom: 28px;
+  }
+  .waShell {
+    display: grid;
+    grid-template-columns: minmax(280px, 370px) minmax(0, 1fr);
+    height: clamp(540px, calc(100vh - 290px), 920px);
+    border: 1px solid #d1d7db;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    color: var(--wa-ink);
+  }
+  .waList {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid #d1d7db;
+    background: #fff;
+  }
+  .waSearch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 12px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--wa-bar);
+    color: var(--wa-meta);
+  }
+  .waSearch input {
+    flex: 1;
+    border: 0;
+    background: none;
+    padding: 8px 0;
+    min-height: 38px;
+    color: var(--wa-ink);
+  }
+  .waSearch input:focus-visible {
+    outline: 0;
+  }
+  .waSearch:focus-within {
+    outline: 2px solid var(--wa-go);
+  }
+  .waItems {
+    flex: 1;
+    overflow: auto;
+  }
+  .waItem {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 12px;
+    justify-content: stretch;
+    width: 100%;
+    padding: 11px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--wa-line);
+    border-radius: 0;
+    font-weight: 400;
+  }
+  .waItem:hover {
+    background: #f5f6f6;
+  }
+  .waItem.on {
+    background: var(--wa-bar);
+  }
+  .waAvatar {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #dfe5e7;
+    color: #54656f;
+    font-size: 16px;
+    font-weight: 600;
+    flex: none;
+  }
+  .waWho {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .waWho b {
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .waWho small {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+    color: var(--wa-meta);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .waMeta {
+    display: grid;
+    justify-items: end;
+    align-content: start;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--wa-meta);
+  }
+  .waItem:has(.waBadge) time {
+    color: #1fa855;
+    font-weight: 600;
+  }
+  .waBadge {
+    display: grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 20px;
+    background: var(--wa-badge);
+    color: #fff;
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 650;
+  }
+  .waBot {
+    padding: 1px 6px;
+    border: 1px solid #aebac1;
+    border-radius: 5px;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 650;
+  }
+  .waChat {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--wa-wall);
+  }
+  .waEmpty {
+    align-items: center;
+    justify-content: center;
+    background: var(--wa-bar);
+    text-align: center;
+    color: var(--wa-meta);
+  }
+  .waEmpty > div {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    max-width: 420px;
+    padding: 24px;
+  }
+  .waEmpty h2 {
+    color: #41525d;
+    font-size: 26px;
+    font-weight: 400;
+  }
+  .waBar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 16px;
+    background: var(--wa-bar);
+    border-bottom: 1px solid #d1d7db;
+  }
+  .waBar .waAvatar {
+    width: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
+  .waName {
+    display: grid;
+    min-width: 0;
+    margin-right: auto;
+  }
+  .waName b {
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .waName small {
+    font-size: 13px;
+    color: var(--wa-meta);
+    white-space: nowrap;
+  }
+  .waNarrow {
+    display: none;
+  }
+  .waBackBtn {
+    display: none;
+  }
+  .waBtn {
+    min-height: 36px;
+    padding: 6px 13px;
+    border: 1px solid var(--wa-green);
+    border-radius: 20px;
+    background: #fff;
+    color: var(--wa-green);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .waBtn:hover {
+    background: #e7f8f4;
+  }
+  .waBtn.solid {
+    background: var(--wa-green);
+    color: #fff;
+  }
+  .waBtn.solid:hover {
+    background: #017561;
+  }
+  .waBtn.plain {
+    border-color: transparent;
+    background: none;
+    color: #54656f;
+  }
+  .waBtn.off {
+    opacity: 0.45;
+  }
+  .waMode {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px;
+    background: #fff;
+    border-bottom: 1px solid var(--wa-line);
+    font-size: 14px;
+    color: #3b4a54;
+  }
+  .waMode > span {
+    margin-right: auto;
+  }
+  .waMode.auto {
+    background: #e7f8f4;
+    color: #075e54;
+  }
+  .waMode.human {
+    background: #fff8e1;
+    color: #5f4b00;
+  }
+  .waThread {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px clamp(12px, 5%, 64px) 18px;
+  }
+  .waDay,
+  .waNote {
+    display: flex;
+    justify-content: center;
+    margin: 8px 0;
+  }
+  .waDay span,
+  .waNote span {
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 1px 0.5px #0b141a21;
+    font-size: 12.5px;
+    color: #54656f;
+    text-align: center;
+  }
+  .waNote span {
+    background: #fdf4c5;
+    color: #54500d;
+  }
+  .waRow {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 2px;
+  }
+  .waRow.out {
+    justify-content: flex-end;
+  }
+  .waRow.picked {
+    background: #00a88422;
+    margin-inline: -8px;
+    padding: 2px 8px;
+    border-radius: 8px;
+  }
+  .waStack {
+    display: grid;
+    gap: 6px;
+    max-width: min(560px, 82%);
+    justify-items: start;
+  }
+  .waRow.out .waStack {
+    justify-items: end;
+  }
+  .waBubble {
+    position: relative;
+    padding: 6px 9px 8px;
+    border-radius: 8px;
+    background: var(--wa-in);
+    box-shadow: 0 1px 0.5px #0b141a21;
+    font-size: 14.5px;
+    line-height: 1.36;
+    overflow-wrap: anywhere;
+  }
+  .waRow.in .waBubble {
+    border-top-left-radius: 0;
+  }
+  .waRow.out .waBubble {
+    border-top-right-radius: 0;
+    background: var(--wa-out);
+  }
+  .waBubble.pick {
+    cursor: pointer;
+  }
+  .waBubble p {
+    display: inline;
+  }
+  .waTime {
+    float: right;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin: 6px 0 -3px 12px;
+    font-size: 11px;
+    color: var(--wa-meta);
+    white-space: nowrap;
+  }
+  .waTick {
+    color: var(--wa-tick);
+  }
+  .waCheck {
+    width: 22px;
+    height: 22px;
+    margin-top: 8px;
+    border: 2px solid #8696a0;
+    border-radius: 5px;
+    background: #fff;
+    color: #fff;
+    flex: none;
+  }
+  .waCheck[aria-checked="true"] {
+    border-color: var(--wa-go);
+    background: var(--wa-go);
+  }
+  .waAudio {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: min(290px, 58vw);
+  }
+  .waPlayBtn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    color: #54656f;
+  }
+  .waPlayBtn:hover {
+    background: #0000000d;
+  }
+  .waWave {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 26px;
+  }
+  .waWave i {
+    flex: 1;
+    max-width: 4px;
+    border-radius: 2px;
+    background: #b6c2c9;
+  }
+  .waWave i.played {
+    background: var(--wa-go);
+  }
+  .waLen {
+    font-size: 12px;
+    color: var(--wa-meta);
+    font-variant-numeric: tabular-nums;
+  }
+  .waTranscript {
+    display: block !important;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid #0000001a;
+    font-size: 14px;
+    color: #3b4a54;
+  }
+  .waTranscript b {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--wa-meta);
+  }
+  .waLoc {
+    width: min(270px, 60vw);
+  }
+  .waMap {
+    position: relative;
+    height: 120px;
+    border-radius: 6px;
+    background: #e5e3df;
+    overflow: hidden;
+    color: #ea4335;
+    display: grid;
+    place-items: center;
+  }
+  .waMap i {
+    position: absolute;
+    background: #fff;
+  }
+  .waMap i:nth-child(1) {
+    left: -10%;
+    right: -10%;
+    top: 58%;
+    height: 12px;
+    transform: rotate(-9deg);
+  }
+  .waMap i:nth-child(2) {
+    top: -10%;
+    bottom: -10%;
+    left: 30%;
+    width: 10px;
+    transform: rotate(8deg);
+  }
+  .waMap i:nth-child(3) {
+    top: -10%;
+    bottom: -10%;
+    left: 72%;
+    width: 8px;
+    transform: rotate(-14deg);
+    background: #f8f4d5;
+  }
+  .waMap svg {
+    position: relative;
+    fill: #ea4335;
+    stroke: #fff;
+    stroke-width: 1.2;
+  }
+  .waPlace {
+    display: grid;
+    gap: 1px;
+    padding: 7px 2px 0;
+  }
+  .waPlace b {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .waPlace small {
+    font-size: 13px;
+    color: var(--wa-meta);
+  }
+  .waAssist {
+    display: grid;
+    gap: 7px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: #fff;
+    border: 1px solid #c8e9e1;
+    box-shadow: 0 1px 0.5px #0b141a21;
+    font-size: 13px;
+  }
+  .waAssist small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    color: #3b4a54;
+  }
+  .waAssist.done,
+  .waAssist.auto {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-color: transparent;
+    background: #ffffffc9;
+    color: #3b4a54;
+  }
+  .waAssist.done {
+    color: #056141;
+  }
+  .waGo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .waFoot {
+    background: var(--wa-bar);
+    border-top: 1px solid #d1d7db;
+  }
+  .waCompose {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+  }
+  .waField {
+    flex: 1;
+  }
+  .waHide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .waField input {
+    border: 0;
+    border-radius: 8px;
+    min-height: 42px;
+    padding: 9px 14px;
+  }
+  .waField input:focus-visible {
+    outline: 2px solid var(--wa-go);
+  }
+  .waSendBtn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--wa-go);
+    color: #fff;
+    flex: none;
+  }
+  .waAudio.gone {
+    gap: 8px;
+    min-width: 0;
+    color: var(--wa-meta);
+    font-size: 13px;
+    font-style: italic;
+  }
+  .waPickBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 10px 16px;
+    font-size: 14px;
+  }
+  /* Diálogo de despacho aberto a partir das mensagens. */
+  dialog.waDlg {
+    max-width: min(520px, calc(100% - 28px));
+    max-height: 95%;
+    overflow: auto;
+  }
+  #waRide {
+    display: grid;
+    gap: 16px;
+  }
+  .waFrom,
+  .waPinNote {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 0 !important;
+    font-size: 14px !important;
+    color: var(--muted);
+  }
+  .waFrom svg,
+  .waPinNote svg {
+    margin-top: 2px;
+  }
+  .waDrivers {
+    display: grid;
+    gap: 8px;
+  }
+  .waDrivers h3 {
+    font-size: 15px;
+  }
+  .waDriverList {
+    display: grid;
+    gap: 8px;
+    max-height: 232px;
+    overflow: auto;
+    padding: 2px;
+  }
+  .waDriver {
+    display: grid;
+    gap: 4px;
+    justify-content: stretch;
+    justify-items: start;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    text-align: left;
+    font-weight: 400;
+  }
+  .waDriver span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .waDriver small {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .waDriver.on {
+    border: 2px solid var(--ink);
+    padding: 9px 11px;
+  }
+  .waDriver:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  .waNext {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  /* Aviso de mensagem nova: aparece em qualquer aba e abre a conversa. */
+  .waToast {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(380px, calc(100% - 36px));
+    padding: 12px 14px;
+    border-radius: 12px;
+    border-left: 5px solid #25d366;
+    background: #fff;
+    box-shadow: 0 10px 34px #0000002e, 0 0 0 1px #0000000f;
+    text-align: left;
+    font-weight: 400;
+    justify-content: flex-start;
+  }
+  .waToast .waAvatar {
+    width: 42px;
+    height: 42px;
+    font-size: 14px;
+  }
+  .osText {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+    margin-right: auto;
+  }
+  .osText small {
+    font-size: 12px;
+    color: #667781;
+  }
+  .osText b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .osText span {
+    font-size: 14px;
+    color: #3b4a54;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .waToast > em {
+    font-style: normal;
+    font-size: 14px;
+    font-weight: 600;
+    color: #008069;
+    white-space: nowrap;
+    flex: none;
+  }
+  @media (max-width: 860px) {
+    .waShell {
+      grid-template-columns: minmax(0, 1fr);
+      height: clamp(520px, calc(100vh - 250px), 900px);
+    }
+    .wapp.inChat .waList,
+    .wapp:not(.inChat) .waChat {
+      display: none;
+    }
+    .waBackBtn {
+      display: inline-flex;
+      margin-left: -8px;
+    }
+    .waBar {
+      gap: 8px;
+      padding-inline: 12px;
+    }
+    .waWide {
+      display: none;
+    }
+    .waNarrow {
+      display: inline;
+    }
+    .head nav button {
+      position: relative;
+    }
+    .head nav .tabCount {
+      position: absolute;
+      top: 1px;
+      right: 4px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      font-size: 11px;
+    }
+    .waStack {
+      max-width: 90%;
+    }
+    .waGo .waBtn {
+      white-space: normal;
+      text-align: left;
+    }
+  }
+
+  /* Só no painel real: o que a prévia não precisava mostrar. */
+  .waShell {
+    height: clamp(480px, calc(100dvh - var(--head) - var(--title) - var(--gap) - 8px), 920px);
+  }
+  .waItems > .empty {
+    padding: 28px 20px;
+    text-align: center;
+    color: var(--wa-meta);
+  }
+  a.waLoc {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  a.waLoc:hover .waPlace b {
+    text-decoration: underline;
+  }
+  .waAudio.semSom {
+    gap: 8px;
+    min-width: 0;
+    color: var(--wa-meta);
+    font-size: 13px;
+    font-style: italic;
+  }
+  .waPlayBtn:disabled {
+    opacity: 0.45;
+  }
+  .waBubble p {
+    white-space: pre-wrap;
+  }
+  .waCompose button:disabled,
+  .waGo .waBtn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .waToast {
+    cursor: pointer;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  @media (max-width: 860px) {
+    .waShell {
+      height: clamp(420px, calc(100dvh - var(--head) - var(--title) - var(--gap) - 8px), 900px);
+    }
+  }
+}

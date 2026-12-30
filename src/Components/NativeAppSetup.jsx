@@ -61,6 +61,7 @@ function NativeAppSetup() {
       }
     }
 
+    // Balão de voltar ao painel (bola preta com a moto branca): o Android só o desenha com o painel fora da tela.
     async function configurarSobreposicao() {
       try {
         const suporte = await AppOverlay.isSupported();
@@ -105,8 +106,15 @@ function NativeAppSetup() {
 
     configurarAppNativo();
 
+    // Ao voltar para o painel (por exemplo, depois de dar a permissão nas configurações), o balão passa a valer.
+    const aoVoltar = () => {
+      if (ehNativo && ativo && document.visibilityState === 'visible') configurarSobreposicao();
+    };
+    document.addEventListener('visibilitychange', aoVoltar);
+
     return () => {
       ativo = false;
+      document.removeEventListener('visibilitychange', aoVoltar);
       document.body.classList.remove('app-agencia-nativo');
       document.body.classList.remove('app-agencia-mobile');
       document.body.classList.remove('app-agencia-ios');

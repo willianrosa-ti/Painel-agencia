@@ -1,11 +1,13 @@
 import ChatAgencia from './Components/ChatAgencia';
 import RadioProvider from './Components/RadioProvider';
+import WhatsAppProvider from './Components/WhatsAppProvider';
 import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './Pages/Login/Login';
 import Painel from './Pages/Painel/Painel';
 import Motoristas from './Pages/Motoristas/Motoristas';
 import Financeiro from './Pages/Financeiro/Financeiro';
 import Monitoramento from './Pages/Monitoramento/Monitoramento';
+import WhatsApp from './Pages/WhatsApp/WhatsApp';
 import Admin from './Pages/Admin/Admin';
 import FeedbackProvider from './Components/Feedback/FeedbackProvider';
 import NativeAppSetup from './Components/NativeAppSetup';
@@ -33,6 +35,7 @@ export default function App() {
         <AppUpdateNotice />
         <Router>
           <RadioProvider>
+            <WhatsAppProvider>
             <Routes>
               <Route path="/" element={<Navigate to="/login" replace />} />
               <Route path="/login" element={<Login />} />
@@ -44,13 +47,16 @@ export default function App() {
               <Route path="/atualizacoes" element={<Navigate to="/admin/atualizacoes" replace />} />
               <Route path="/configuracoes" element={<Navigate to="/admin/ajustes" replace />} />
 
-              {/* Painel da agência: Monitorar → Operar → Frota → Financeiro. */}
+              {/* Painel da agência: Monitorar → Operar → Frota → Financeiro → WhatsApp. */}
               <Route path="/monitoramento" element={<SomenteMotoTaxi><Monitoramento /></SomenteMotoTaxi>} />
               <Route path="/painel" element={<SomenteMotoTaxi><Painel /></SomenteMotoTaxi>} />
               <Route path="/motoristas" element={<Motoristas />} />
               <Route path="/financeiro" element={<SomenteMotoTaxi><Financeiro /></SomenteMotoTaxi>} />
+              {/* Prévia 3: mensagens do WhatsApp da agência (planos Avançado e Pro). */}
+              <Route path="/whatsapp" element={<SomenteMotoTaxi><WhatsApp /></SomenteMotoTaxi>} />
             </Routes>
             <ConversasComunicacao />
+            </WhatsAppProvider>
           </RadioProvider>
         </Router>
       </FeedbackProvider>
